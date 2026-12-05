@@ -6,10 +6,15 @@ defineProps<{
   notificationMessage: string | null;
   completedCount: number;
   totalCount: number;
+  buttonLabel?: string;
+  hint?: string;
+  canSkip?: boolean;
+  skipLabel?: string;
 }>();
 
 const emit = defineEmits<{
   (e: 'finish'): void;
+  (e: 'skip'): void;
 }>();
 </script>
 
@@ -32,11 +37,22 @@ const emit = defineEmits<{
         @click="emit('finish')"
       >
         <CircleCheck :size="18" />
-        <span>ЗАВЕРШИТИ ДЕНЬ</span>
+        <span>{{ buttonLabel ?? 'ЗАВЕРШИТИ ТРЕНУВАННЯ' }}</span>
+      </button>
+      <button
+        v-if="canSkip"
+        type="button"
+        class="skip-workout-button"
+        :disabled="isUpdating"
+        @click="emit('skip')"
+      >
+        {{ skipLabel ?? 'ПРОПУСТИТИ' }}
       </button>
     </div>
 
-    <p class="finish-day-hint">Виконано {{ completedCount }} із {{ totalCount }} вправ. Програма зміниться після завершення дня.</p>
+    <p class="finish-day-hint">
+      {{ hint ?? `Позначено ${completedCount} із ${totalCount} вправ.` }}
+    </p>
   </div>
 </template>
 
@@ -86,7 +102,8 @@ const emit = defineEmits<{
 }
 
 .finish-day-button {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -118,6 +135,23 @@ const emit = defineEmits<{
   opacity: 0.65;
   cursor: not-allowed;
   transform: none;
+}
+
+.skip-workout-button {
+  min-height: 52px;
+  padding: 12px 16px;
+  color: var(--accent-text);
+  background: var(--app-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 16px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.skip-workout-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .finish-day-hint {

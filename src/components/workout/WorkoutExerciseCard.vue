@@ -6,11 +6,13 @@ import ExercisePhotos from './ExercisePhotos.vue';
 import MuscleMap from './MuscleMap.vue';
 import ExerciseDetails from './ExerciseDetails.vue';
 import AlternativeExercises from './AlternativeExercises.vue';
+import type { AthleteId, ExercisePrescription } from '../../types/workout';
 
-defineProps<{
+const props = defineProps<{
   exercise: Exercise;
   orderIndex: number;
   isCompleted: boolean;
+  prescription?: ExercisePrescription;
 }>();
 
 const emit = defineEmits<{
@@ -18,6 +20,28 @@ const emit = defineEmits<{
 }>();
 
 const isExpanded = ref(false);
+const athleteIds: AthleteId[] = ['athlete_1', 'athlete_2'];
+const athleteNames: Record<AthleteId, string> = {
+  athlete_1: 'Василь',
+  athlete_2: 'Роман',
+};
+
+function plannedSetDescription(index: number, athleteId: AthleteId) {
+  const set = props.prescription?.sets[index];
+  if (!set) {
+    return '';
+  }
+
+  const athleteLoadNote = set.athleteLoadNotes?.[athleteId];
+  const load = set.athleteLoads?.[athleteId];
+  const weightText = load !== undefined
+    ? `${load} кг${props.prescription?.barbellTotalWeight ? ' загалом' : ''}`
+    : set.sharedLoadKg !== undefined
+      ? `${set.sharedLoadKg} кг${props.prescription?.barbellTotalWeight ? ' загалом' : ''}`
+      : athleteLoadNote ?? 'вага індивідуально';
+
+  return `План: ${weightText} × ${set.reps}${set.isOptional ? ' • підхід можна пропустити' : ''}`;
+}
 
 function toggleExpand() {
   isExpanded.value = !isExpanded.value;
@@ -47,9 +71,14 @@ function toggleExpand() {
 
         <span class="header-right">
           <span class="sets-reps-pill">
-            <span class="sets-count">{{ exercise.sets }}</span>
-            <span class="times-symb">×</span>
-            <span class="reps-range">{{ exercise.reps }}</span>
+            <template v-if="prescription">
+              <span class="reps-range">{{ exercise.reps }}</span>
+            </template>
+            <template v-else>
+              <span class="sets-count">{{ exercise.sets }}</span>
+              <span class="times-symb">×</span>
+              <span class="reps-range">{{ exercise.reps }}</span>
+            </template>
           </span>
           <component :is="isExpanded ? ChevronUp : ChevronDown" :size="18" class="toggle-icon" />
         </span>
@@ -68,6 +97,34 @@ function toggleExpand() {
         <span class="completion-label">{{ isCompleted ? 'Виконано' : 'Виконати' }}</span>
       </label>
     </header>
+
+    <section v-if="prescription" class="set-log-section" :aria-label="`План підходів: ${exercise.name}`">
+      <p v-if="prescription.isOptional" class="optional-exercise-label">Додаткова вправа — за наявності часу</p>
+      <p v-if="prescription.note" class="prescription-note">{{ prescription.note }}</p>
+
+      <div
+        v-for="(_, setIndex) in prescription.sets"
+        :key="`${exercise.id}-set-${setIndex}`"
+        class="set-log-row"
+      >
+        <div class="set-plan">
+          <strong>Підхід {{ setIndex + 1 }}</strong>
+        </div>
+        <div class="athlete-set-columns">
+          <section
+            v-for="athleteId in athleteIds"
+            :key="athleteId"
+            class="athlete-set-panel"
+            :aria-label="`${athleteNames[athleteId]}, підхід ${setIndex + 1}`"
+          >
+            <div class="athlete-set-heading">
+              <strong>{{ athleteNames[athleteId] }}</strong>
+              <span>{{ plannedSetDescription(setIndex, athleteId) }}</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
 
     <div
       v-if="isExpanded"
@@ -146,6 +203,74 @@ function toggleExpand() {
   gap: 8px;
   padding: 10px 12px 10px 16px;
   background: #FFFFFF;
+}
+
+.set-log-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px 14px;
+}
+
+.prescription-note,
+.optional-exercise-label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.optional-exercise-label {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.set-log-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  background: var(--app-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 12px;
+}
+
+.set-plan {
+  display: flex;
+  color: var(--text-strong);
+  font-size: 0.76rem;
+}
+
+.athlete-set-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.athlete-set-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px;
+  background: var(--app-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.athlete-set-heading {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--text-strong);
+  font-size: 0.76rem;
+}
+
+.athlete-set-heading span {
+  color: var(--text-muted);
+  font-size: 0.68rem;
 }
 
 .exercise-summary-button {
@@ -371,6 +496,23 @@ function toggleExpand() {
 
   .completion-label {
     font-size: 0.58rem;
+  }
+}
+
+@media (max-width: 620px) {
+  .athlete-set-columns {
+    gap: 6px;
+  }
+
+  .athlete-set-panel {
+    padding: 7px;
+  }
+
+  .set-confirmations {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
   }
 }
 </style>

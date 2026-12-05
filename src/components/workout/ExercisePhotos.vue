@@ -12,7 +12,7 @@ function photoUrl(position: 'start' | 'finish') {
 </script>
 
 <template>
-  <figure class="exercise-photo-card">
+  <figure v-if="illustrationId" class="exercise-photo-card">
     <figcaption class="photo-heading">
       <strong>Як виконувати: {{ name }}</strong>
       <span>Реальні фото початкового та кінцевого положень</span>

@@ -1,5 +1,129 @@
 import type { Exercise } from '../types/exercise';
 
+interface SupplementalExerciseDefinition {
+  id: string;
+  name: string;
+  targetMusclesText: string;
+  primaryMuscle: Exercise['primaryMuscle'];
+  secondaryMuscles: Exercise['secondaryMuscles'];
+  equipment: string;
+  instruction: string;
+  cues: string[];
+  focus: string;
+  commonMistakes: string[];
+  alternatives: Exercise['alternatives'];
+  illustrationId?: string;
+}
+
+function createSupplementalExercise(definition: SupplementalExerciseDefinition): Exercise {
+  return {
+    id: definition.id,
+    name: definition.name,
+    targetMusclesText: definition.targetMusclesText,
+    primaryMuscle: definition.primaryMuscle,
+    secondaryMuscles: definition.secondaryMuscles,
+    sets: 2,
+    reps: '8–12',
+    equipment: definition.equipment,
+    technique: {
+      shortInstruction: definition.instruction,
+      cues: definition.cues,
+      focus: definition.focus,
+      commonMistakes: definition.commonMistakes,
+    },
+    alternatives: definition.alternatives,
+    illustrationId: definition.illustrationId ?? '',
+  };
+}
+
+const SUPPLEMENTAL_EXERCISES: Record<string, Exercise> = {
+  strict_barbell_curl: createSupplementalExercise({
+    id: 'strict_barbell_curl',
+    name: 'Суворий підйом штанги на біцепс стоячи',
+    targetMusclesText: 'Біцепс та плечовий м’яз',
+    primaryMuscle: 'biceps',
+    secondaryMuscles: [],
+    equipment: 'Штанга',
+    instruction: 'Піднімайте штангу без розгойдування корпусу та поштовху ногами, зберігаючи контроль у всій амплітуді.',
+    cues: ['Тримайте корпус нерухомо.', 'Лікті залишаються біля тулуба.', 'Опускайте штангу під контролем.'],
+    focus: 'Суворе повторення відповідно до технічних вимог змагань.',
+    commonMistakes: ['Розгойдування корпусу або допомога попереком.', 'Неповне розгинання чи підйом.'],
+    alternatives: [
+      { name: 'Згинання рук у тренажері для біцепса', equipment: 'Тренажер', reason: 'Легший варіант із фіксованим корпусом.' },
+      { name: 'Згинання рук з гантелями сидячи', equipment: 'Гантелі та лава', reason: 'Дає змогу зменшити навантаження та контролювати кожну руку.' },
+    ],
+    illustrationId: 'strict_barbell_curl',
+  }),
+  lat_pulldown: createSupplementalExercise({
+    id: 'lat_pulldown',
+    name: 'Вертикальна тяга тренажера',
+    targetMusclesText: 'Найширші м’язи спини та біцепс',
+    primaryMuscle: 'lats',
+    secondaryMuscles: ['biceps', 'upper_back'],
+    equipment: 'Тренажер для вертикальної тяги',
+    illustrationId: 'lat_pulldown',
+    instruction: 'Тягніть рукоять до верхньої частини грудей, опускаючи плечі та зводячи лопатки без розгойдування тулуба.',
+    cues: ['Починайте рух лопатками.', 'Тримайте корпус стабільним.', 'Контролюйте повернення рукояті вгору.'],
+    focus: 'Рівномірне навантаження на спину у безболісній амплітуді.',
+    commonMistakes: ['Ривок корпусом.', 'Тягнути рукоять за голову.'],
+    alternatives: [
+      { name: 'Підтягування на перекладині', equipment: 'Турнік', reason: 'Вертикальна тяга з вагою тіла.' },
+      { name: 'Горизонтальна тяга в тренажері', equipment: 'Тренажер', reason: 'Альтернативний контрольований рух для спини.' },
+    ],
+  }),
+  chest_supported_row: createSupplementalExercise({
+    id: 'chest_supported_row',
+    name: 'Тяга гантелей із грудьми на похилій лавці',
+    targetMusclesText: 'Найширші м’язи та верх спини',
+    primaryMuscle: 'upper_back',
+    secondaryMuscles: ['lats', 'biceps'],
+    equipment: 'Похила лава та гантелі',
+    illustrationId: 'chest_supported_row',
+    instruction: 'Ляжте грудьми на похилу лавку й тягніть гантелі до тулуба, зберігаючи опору грудьми та нейтральне положення шиї.',
+    cues: ['Не відривайте груди від лавки.', 'Ведіть лікті назад.', 'Опускайте гантелі під контролем.'],
+    focus: 'Тяга без зайвого руху корпусу.',
+    commonMistakes: ['Розгойдування або відштовхування грудьми від лавки.', 'Знизування плечима.'],
+    alternatives: [
+      { name: 'Тяга гантелі однією рукою', equipment: 'Гантель та лава', reason: 'Підтримуваний варіант тяги кожною рукою окремо.' },
+      { name: 'Горизонтальна тяга в тренажері', equipment: 'Тренажер', reason: 'Забезпечує стабільну позицію корпусу.' },
+    ],
+  }),
+  dead_bug: createSupplementalExercise({
+    id: 'dead_bug',
+    name: 'Dead bug',
+    targetMusclesText: 'М’язи живота та стабілізатори корпуса',
+    primaryMuscle: 'abs',
+    secondaryMuscles: [],
+    equipment: 'Килимок',
+    illustrationId: 'dead_bug',
+    instruction: 'Лежачи на спині, повільно опускайте протилежну руку й ногу, зберігаючи контроль корпуса та комфортне положення спини.',
+    cues: ['Рухайте кінцівками повільно.', 'Не затримуйте дихання.', 'Зменште амплітуду за дискомфорту.'],
+    focus: 'Контроль корпуса без зовнішнього обтяження.',
+    commonMistakes: ['Втрата контролю корпуса.', 'Форсування амплітуди через біль.'],
+    alternatives: [
+      { name: 'Планка на передпліччях', equipment: 'Килимок', reason: 'Статична вправа для корпуса.' },
+      { name: 'Бічна планка', equipment: 'Килимок', reason: 'Варіант для бічної стабілізації.' },
+    ],
+  }),
+  split_squat: createSupplementalExercise({
+    id: 'split_squat',
+    name: 'Спліт-присідання без додаткової ваги',
+    targetMusclesText: 'Квадрицепси та сідничні м’язи',
+    primaryMuscle: 'quads',
+    secondaryMuscles: ['glutes'],
+    equipment: 'Власна вага та опора за потреби',
+    illustrationId: 'split_squat',
+    instruction: 'Виконуйте контрольований випад на місці без додаткової ваги, лише в безболісній амплітуді та зі стабільним корпусом.',
+    cues: ['Рухайтеся повільно.', 'За потреби тримайтеся за опору.', 'Зупиніться при болю чи втраті рівноваги.'],
+    focus: 'Помірна робота ніг без зовнішнього обтяження.',
+    commonMistakes: ['Втрата рівноваги.', 'Форсування амплітуди або продовження через біль.'],
+    alternatives: [
+      { name: 'Підйоми на носки', equipment: 'Тренажер або власна вага', reason: 'Легший варіант допоміжної роботи на ноги.' },
+      { name: 'Жим ногами в тренажері', equipment: 'Тренажер', reason: 'Стабільний рух для ніг з індивідуальним комфортним навантаженням.' },
+    ],
+  }),
+};
+
 export const EXERCISE_LIBRARY: Record<string, Exercise> = {
   // 1. CHEST
   bench_press: {
@@ -645,7 +769,7 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
         reason: 'Базова потужна вправа для нарощування загального об’єму двоголового м’яза.',
       },
     ],
-    illustrationId: 'biceps_curl',
+    illustrationId: 'preacher_curl',
   },
 
   hammer_curls: {
@@ -833,5 +957,6 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     ],
     illustrationId: 'mobility',
   },
+  ...SUPPLEMENTAL_EXERCISES,
 };
 

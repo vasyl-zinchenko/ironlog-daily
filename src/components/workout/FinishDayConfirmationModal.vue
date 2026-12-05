@@ -9,6 +9,8 @@ const props = defineProps<{
   nextProgram: WorkoutProgram;
   currentNumberFormatted: string;
   nextNumberFormatted: string;
+  isOptionalWorkout?: boolean;
+  isFinalWorkout?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -63,15 +65,21 @@ onUnmounted(() => {
 
           <!-- Title -->
           <h3 id="modal-confirm-title" class="modal-title">
-            Завершити цей день тренування?
+            Завершити це тренування?
           </h3>
 
           <p class="modal-subtitle">
-            Ви перейдете до наступної програми. Позначки вправ цього тренування буде скинуто.
+            {{
+              isOptionalWorkout
+                ? 'Це необов’язкове технічне тренування. Підтвердження збереже результат і відкриє наступне; його також можна пропустити.'
+                : isFinalWorkout
+                  ? 'Це останнє тренування програми — змагальний день.'
+                  : 'Ви перейдете до наступного тренування в послідовності. Записи підходів залишаться збереженими.'
+            }}
           </p>
 
           <!-- Sequence Preview Strip -->
-          <div class="transition-preview-box">
+          <div v-if="!isFinalWorkout" class="transition-preview-box">
             <!-- Current Program Box -->
             <div class="preview-item current">
               <span class="preview-tag">ЗАРАЗ</span>
@@ -95,7 +103,7 @@ onUnmounted(() => {
           <div class="reassurance-note">
             <CheckCircle2 :size="16" class="check-icon" />
             <span>
-              Програма не змінюється автоматично з настанням нового дня — лише після вашого підтвердження.
+              Позначки виконання вправ і поточна послідовність програми збережуться на цьому пристрої.
             </span>
           </div>
 
@@ -107,7 +115,7 @@ onUnmounted(() => {
               @click="emit('confirm')"
             >
               <RotateCw :size="16" />
-              <span>Так, завершити день</span>
+              <span>{{ isFinalWorkout ? 'Так, завершити змагальний день' : 'Так, завершити тренування' }}</span>
             </button>
 
             <button

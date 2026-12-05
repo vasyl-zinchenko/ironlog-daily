@@ -14,9 +14,9 @@ defineProps<{
     <!-- Top Editorial Header Strip -->
     <div class="hero-top-strip">
       <div class="editorial-meta">
-        <span class="plate-spec">ПРОГРАМА ТРЕНУВАННЯ</span>
+        <span class="plate-spec">ПІДГОТОВКА ДО ЗМАГАНЬ</span>
         <span class="plate-dot">•</span>
-        <span class="plate-cycle">СИЛОВИЙ МАКРОЦИКЛ</span>
+        <span class="plate-cycle">20-ТИЖНЕВА ПРОГРАМА</span>
       </div>
 
       <!-- Prominent Program Number Badge (e.g. 04 / 12) -->

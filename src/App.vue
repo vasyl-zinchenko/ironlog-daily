@@ -6,7 +6,7 @@ import WorkoutHero from './components/workout/WorkoutHero.vue';
 import WorkoutExerciseCard from './components/workout/WorkoutExerciseCard.vue';
 import FinishDayButton from './components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from './components/workout/FinishDayConfirmationModal.vue';
-import { useDailyProgram } from './composables/useDailyProgram';
+import { usePreparationProgram } from './composables/usePreparationProgram';
 import { useExerciseProgress } from './composables/useExerciseProgress';
 
 const {
@@ -17,20 +17,23 @@ const {
   todayDateInfo,
   notificationMessage,
   isTransitioning,
-  finishDay,
-} = useDailyProgram();
+  isProgramComplete,
+  markWorkoutStarted,
+  finishWorkout,
+  skipWorkout,
+} = usePreparationProgram();
 
+const progressSessionId = computed(() => `${currentProgram.value.id}_athlete_1`);
 const {
   completedExerciseIds,
   toggleExercise,
-  clearProgress,
-} = useExerciseProgress(computed(() => currentProgram.value.id));
+} = useExerciseProgress(progressSessionId);
 
 const isConfirmModalOpen = ref(false);
 
 const completedExerciseCount = computed(() => completedExerciseIds.value.length);
 const formattedNextProgramNumber = computed(() => {
-  return String(nextProgram.value.cycleNumber).padStart(2, '0');
+  return String(nextProgram.value.sequenceNumber).padStart(2, '0');
 });
 
 function openFinishDayModal() {
@@ -43,8 +46,16 @@ function closeFinishDayModal() {
 
 function handleConfirmFinishDay() {
   isConfirmModalOpen.value = false;
-  clearProgress();
-  finishDay();
+  finishWorkout();
+}
+
+function handleSkipWorkout() {
+  skipWorkout();
+}
+
+function toggleExerciseCompletion(exerciseId: string) {
+  markWorkoutStarted();
+  toggleExercise(exerciseId);
 }
 </script>
 
@@ -60,6 +71,18 @@ function handleConfirmFinishDay() {
       <!-- Smooth transition between workout programs -->
       <transition name="fade" mode="out-in">
         <div :key="currentProgram.id" class="program-view-wrapper" :class="{ 'is-swapping': isTransitioning }">
+          <section class="program-controls" aria-label="Контекст тренувальної програми">
+            <p class="sequence-context">
+              Тренування {{ String(currentProgram.sequenceNumber).padStart(2, '0') }} із {{ totalProgramsCount }}
+              <span>Тиждень {{ currentProgram.weekNumber }}</span>
+            </p>
+            <div class="athlete-profiles" aria-label="Учасники програми">
+              <span>Василь — спортсмен 1</span>
+              <span>Роман — спортсмен 2</span>
+            </div>
+            <p class="athlete-load-hint">План для обох спортсменів показано одночасно; додаткових полів введення немає.</p>
+          </section>
+
           <!-- 2. Master Workout Editorial Hero Card -->
           <WorkoutHero
             :program="currentProgram"
@@ -80,7 +103,7 @@ function handleConfirmFinishDay() {
             </div>
 
             <p class="section-user-hint">
-              Позначайте виконані вправи галочками. Натисніть назву вправи, щоб побачити фото руху та підказки.
+              Планові підходи та рекомендації наведені в картках. Позначайте вправу виконаною одним чекбоксом; відкрийте назву для технічних підказок і фото.
             </p>
 
             <!-- Expandable exercise cards with saved completion status -->
@@ -91,17 +114,26 @@ function handleConfirmFinishDay() {
                 :exercise="exercise"
                 :order-index="idx + 1"
                 :is-completed="completedExerciseIds.includes(exercise.id)"
-                @toggle-complete="toggleExercise(exercise.id)"
+                :prescription="currentProgram.exercisePrescriptions[exercise.id]"
+                @toggle-complete="toggleExerciseCompletion(exercise.id)"
               />
             </div>
+            <p v-if="currentProgram.exercises.length === 0" class="program-empty-notice">
+              Змагальний день: звичайний тренувальний комплекс не виконується. Розминку та спроби визначають регламент і фактичні результати.
+            </p>
           </section>
 
           <FinishDayButton
-            :is-updating="isTransitioning"
+            :is-updating="isTransitioning || isProgramComplete"
             :notification-message="notificationMessage"
             :completed-count="completedExerciseCount"
             :total-count="currentProgram.exercises.length"
+            :button-label="`ЗАВЕРШИТИ ТРЕНУВАННЯ ${currentProgram.sequenceNumber}`"
+            :hint="currentProgram.isOptional ? 'Необов’язкове тренування: його можна завершити або пропустити.' : `Позначено ${completedExerciseCount} із ${currentProgram.exercises.length} вправ.`"
+            :can-skip="currentProgram.isOptional"
+            skip-label="ПРОПУСТИТИ ТРЕНУВАННЯ"
             @finish="openFinishDayModal"
+            @skip="handleSkipWorkout"
           />
         </div>
       </transition>
@@ -111,7 +143,7 @@ function handleConfirmFinishDay() {
         <div class="footer-plate">
           <span class="footer-brand">IRONLOG DAILY</span>
           <span class="footer-dot">•</span>
-          <span class="footer-note">100% Автономний PWA • Цикл змінюється після завершення дня</span>
+          <span class="footer-note">20-тижнева послідовність • 53 тренування • прогрес за проходженням</span>
         </div>
       </footer>
     </main>
@@ -122,6 +154,8 @@ function handleConfirmFinishDay() {
       :next-program="nextProgram"
       :current-number-formatted="formattedProgramNumber"
       :next-number-formatted="formattedNextProgramNumber"
+      :is-optional-workout="currentProgram.isOptional"
+      :is-final-workout="currentProgram.sequenceNumber === totalProgramsCount"
       @confirm="handleConfirmFinishDay"
       @cancel="closeFinishDayModal"
     />
@@ -151,6 +185,57 @@ function handleConfirmFinishDay() {
 .program-view-wrapper.is-swapping {
   opacity: 0.6;
   transform: scale(0.99);
+}
+
+.program-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 14px;
+  background: var(--app-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 16px;
+}
+
+.sequence-context {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.sequence-context span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.athlete-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.athlete-profiles span {
+  padding: 7px 11px;
+  color: var(--accent-text);
+  background: var(--accent-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.athlete-load-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
 }
 
 .exercises-section {
@@ -208,6 +293,17 @@ function handleConfirmFinishDay() {
   line-height: 1.4;
 }
 
+.program-empty-notice {
+  margin: 0;
+  padding: 14px;
+  color: var(--text-muted);
+  background: var(--app-surface);
+  border: 1px dashed var(--border-accent);
+  border-radius: 12px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
 .exercise-cards-list {
   display: flex;
   flex-direction: column;
@@ -251,4 +347,5 @@ function handleConfirmFinishDay() {
     padding-right: 12px;
   }
 }
+
 </style>
