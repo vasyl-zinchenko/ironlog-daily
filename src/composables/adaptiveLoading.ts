@@ -1,0 +1,166 @@
+import type {
+  ActualSetInput,
+  AdaptiveStatus,
+  AthleteId,
+  PlannedSetInput,
+  PreparationSessionType,
+} from '../types/workout';
+
+export interface AdaptiveEvaluation {
+  status: AdaptiveStatus;
+  nextWeightKg?: number;
+  correctionText: string;
+  consecutiveSuccessDelta: 1 | 0 | -1;
+  completionPercent: number;
+}
+
+export function roundToStep(weight: number, step: number): number {
+  if (!Number.isFinite(weight) || !Number.isFinite(step) || step <= 0) return weight;
+  return Math.round(weight / step) * step;
+}
+
+function yellowWeight(
+  plannedSets: PlannedSetInput[],
+  actualSets: ActualSetInput[],
+  currentWeightKg: number,
+): number {
+  if (actualSets.every((set, index) =>
+    set.weightKg >= (plannedSets[index]?.weightKg ?? currentWeightKg)
+    && set.reps >= (plannedSets[index]?.reps ?? 0),
+  )) {
+    return currentWeightKg;
+  }
+
+  const qualifying = actualSets.filter((set, index) => {
+    const planned = plannedSets[index];
+    return Boolean(planned && set.reps >= planned.reps);
+  });
+  if (qualifying.length > 0) {
+    const thresholdCount = Math.ceil(actualSets.length * 0.75);
+    const weights = [...new Set(qualifying.map((set) => set.weightKg))]
+      .sort((a, b) => b - a);
+    for (const weight of weights) {
+      const count = qualifying.filter((set) => set.weightKg >= weight).length;
+      if (count >= thresholdCount) return weight;
+    }
+  }
+
+  const frequency = new Map<number, number>();
+  let bestReps = -1;
+  let bestWeights: number[] = [];
+  for (const set of actualSets) {
+    frequency.set(set.weightKg, (frequency.get(set.weightKg) ?? 0) + 1);
+  }
+  for (const set of actualSets) {
+    if (set.reps > bestReps) {
+      bestReps = set.reps;
+      bestWeights = [set.weightKg];
+    } else if (set.reps === bestReps) {
+      bestWeights.push(set.weightKg);
+    }
+  }
+  if (bestWeights.length > 0) {
+    const maxFrequency = Math.max(...bestWeights.map((weight) => frequency.get(weight) ?? 0));
+    return Math.min(...bestWeights.filter((weight) => (frequency.get(weight) ?? 0) === maxFrequency));
+  }
+  return currentWeightKg;
+}
+
+export function evaluateExerciseLoad(input: {
+  athleteId: AthleteId;
+  exerciseId: string;
+  sessionType: PreparationSessionType;
+  plannedSets: PlannedSetInput[];
+  actualSets: ActualSetInput[];
+  currentWeightKg: number;
+  consecutiveSuccesses?: number;
+  phaseProtected?: boolean;
+  consecutiveFailures?: number;
+}): AdaptiveEvaluation {
+  const {
+    exerciseId,
+    plannedSets,
+    actualSets,
+    currentWeightKg,
+    consecutiveSuccesses = 0,
+    phaseProtected = false,
+  } = input;
+
+  if (actualSets.length === 0 || plannedSets.length === 0) {
+    return {
+      status: 'YELLOW',
+      nextWeightKg: currentWeightKg,
+      correctionText: 'Немає фактичного запису — вага не змінюється.',
+      consecutiveSuccessDelta: 0,
+      completionPercent: 0,
+    };
+  }
+
+  const plannedReps = plannedSets.reduce((sum, set) => sum + set.reps, 0);
+  const actualReps = actualSets.reduce((sum, set) => sum + set.reps, 0);
+  const completionPercent = plannedReps > 0 ? (actualReps / plannedReps) * 100 : 0;
+  const allPlanWeightAndReps = actualSets.every((set, index) => {
+    const planned = plannedSets[index];
+    return Boolean(planned && set.weightKg >= planned.weightKg! && set.reps >= planned.reps);
+  }) && actualSets.length >= plannedSets.length;
+  const step = exerciseId.includes('curl') ? 0.5 : 2.5;
+  const increase = exerciseId.includes('curl') ? 1 : 2.5;
+
+  if (allPlanWeightAndReps && completionPercent >= 100) {
+    const nextSuccesses = consecutiveSuccesses + 1;
+    if (nextSuccesses >= 2 && !phaseProtected) {
+      return {
+        status: 'GREEN',
+        nextWeightKg: roundToStep(currentWeightKg + increase, step),
+        correctionText: 'Вага поступово збільшена після двох успішних аналогічних тренувань.',
+        consecutiveSuccessDelta: 1,
+        completionPercent,
+      };
+    }
+    return {
+      status: 'GREEN',
+      nextWeightKg: currentWeightKg,
+      correctionText: nextSuccesses === 1
+        ? 'Вага збережена: це перший успішний аналогічний результат.'
+        : 'Виконання успішне; вага збережена.',
+      consecutiveSuccessDelta: 1,
+      completionPercent,
+    };
+  }
+
+  if (completionPercent >= 90) {
+    return {
+      status: 'YELLOW',
+      nextWeightKg: phaseProtected
+        ? currentWeightKg
+        : roundToStep(yellowWeight(plannedSets, actualSets, currentWeightKg), step),
+      correctionText: 'Майже повне виконання: вага наступного аналогічного тренування не збільшена.',
+      consecutiveSuccessDelta: 0,
+      completionPercent,
+    };
+  }
+
+  if (completionPercent >= 80) {
+    const next = phaseProtected
+      ? currentWeightKg
+      : roundToStep(currentWeightKg * 0.975, step);
+    return {
+      status: 'ORANGE',
+      nextWeightKg: next,
+      correctionText: 'Виконано 80–89%: наступну вагу знижено приблизно на 2,5%.',
+      consecutiveSuccessDelta: -1,
+      completionPercent,
+    };
+  }
+
+  const next = phaseProtected
+    ? currentWeightKg
+    : roundToStep(currentWeightKg * 0.95, step);
+  return {
+    status: 'RED',
+    nextWeightKg: next,
+    correctionText: 'Виконано менше 80%: наступну вагу знижено приблизно на 5%.',
+    consecutiveSuccessDelta: -1,
+    completionPercent,
+  };
+}

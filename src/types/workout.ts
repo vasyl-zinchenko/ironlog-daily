@@ -14,7 +14,40 @@ export interface WorkoutProgram {
 }
 
 export type AthleteId = 'athlete_1' | 'athlete_2';
-export type PreparationWorkoutType = 'A' | 'B' | 'C';
+export type PreparationWorkoutType = 'A' | 'B' | 'C' | 'D';
+export type PreparationSessionType = 'strength' | 'volume' | 'technique' | 'competition';
+
+export interface PlannedSetInput {
+  weightKg?: number;
+  reps: number;
+}
+
+export interface ActualSetInput {
+  weightKg: number;
+  reps: number;
+}
+
+export type AdaptiveStatus =
+  | 'GREEN'
+  | 'YELLOW'
+  | 'ORANGE'
+  | 'RED'
+  | 'NEEDS_REVIEW';
+
+export interface ExerciseAdaptiveLog {
+  athleteId: AthleteId;
+  exerciseId: string;
+  sessionId: string;
+  sessionType: PreparationSessionType;
+  phase: string;
+  trainingWeek: number;
+  plannedSets: PlannedSetInput[];
+  actualSets: ActualSetInput[];
+  status: AdaptiveStatus;
+  correctionText: string;
+  nextWeightKg?: number;
+  createdAt: string;
+}
 
 export interface AthleteLoads {
   athlete_1: number;

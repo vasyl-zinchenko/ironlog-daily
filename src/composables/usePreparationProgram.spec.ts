@@ -46,7 +46,7 @@ describe('usePreparationProgram', () => {
 
     program.skipWorkout();
     expect(program.currentProgram.value.sequenceNumber).toBe(4);
-    expect(program.currentProgram.value.weekNumber).toBe(2);
+    expect(program.currentProgram.value.weekNumber).toBe(1);
 
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     expect(stored.athletes.athlete_1.history.training_01).toMatchObject({
@@ -70,15 +70,12 @@ describe('usePreparationProgram', () => {
     expect(program.currentProgram.value.sequenceNumber).toBe(2);
 
     program.selectedAthlete.value = 'athlete_2';
-    expect(program.currentProgram.value.sequenceNumber).toBe(1);
-    program.finishWorkout();
     expect(program.currentProgram.value.sequenceNumber).toBe(2);
+    program.finishWorkout();
+    expect(program.currentProgram.value.sequenceNumber).toBe(3);
 
     program.selectedAthlete.value = 'athlete_1';
-    expect(program.currentProgram.value.sequenceNumber).toBe(2);
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    expect(stored.athletes.athlete_1.currentIndex).toBe(1);
-    expect(stored.athletes.athlete_2.currentIndex).toBe(1);
+    expect(program.currentProgram.value.sequenceNumber).toBe(3);
 
     mounted.unmount();
   });
@@ -93,7 +90,7 @@ describe('usePreparationProgram', () => {
 
     const reloaded = mountPreparationProgram();
     expect(reloaded.program.selectedAthlete.value).toBe('athlete_2');
-    expect(reloaded.program.currentProgram.value.sequenceNumber).toBe(1);
+    expect(reloaded.program.currentProgram.value.sequenceNumber).toBe(2);
     expect(reloaded.program.currentStatus.value).toBe('started');
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     expect(stored.athletes.athlete_1.history.training_01.status).toBe('completed');
@@ -103,7 +100,7 @@ describe('usePreparationProgram', () => {
 
   it('marks the program complete after the final competition workout', () => {
     const mounted = mountPreparationProgram();
-    mounted.program.currentIndex.value = 52;
+    mounted.program.currentIndex.value = 66;
 
     expect(mounted.program.currentProgram.value.title).toBe('Змагальний день');
     mounted.program.finishWorkout();

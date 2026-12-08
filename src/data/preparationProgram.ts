@@ -241,7 +241,7 @@ function createWorkout(sequenceNumber: number, week: number, workoutType: Prepar
       weekNumber: week,
       workoutType,
       title: 'Змагальний день',
-      subtitle: `ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} ІЗ 53 • ТИЖДЕНЬ 20`,
+      subtitle: `ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} ІЗ 67 • ТИЖДЕНЬ 20`,
       emphasis: 'Не виконувати звичайний тренувальний комплекс. Розминку та спроби визначити за регламентом і фактичними результатами.',
       approxMinutes: 40,
       muscleGroupsText: 'Жим лежачи • Суворий підйом на біцепс',
@@ -319,35 +319,56 @@ function createWorkout(sequenceNumber: number, week: number, workoutType: Prepar
       });
     }
   } else {
-    const bench = BENCH_C[week];
-    if (!bench) {
-      throw new RangeError(`Не передбачене необов’язкове тренування для ${week}-го тижня.`);
-    }
-    addBench(
-      [segment(bench.sets, bench.reps, bench.athlete1, bench.athlete2)],
-      'Легкий технічний жим. Пропустити за втоми, болю або браку часу.',
-    );
-    addExercise('hammer_curls', week >= 17 ? '2×10 легко' : '2×10–12', repeatSets(2, week >= 17 ? '10' : '10–12'), {
-      note: 'Легка або помірна вага, без болю та без відмови.',
-    });
-    if (week < 17) {
-      const rowId = week === 1 || week === 2 || week === 3 || week === 5 || week === 6 || week === 7 || week === 9 || week === 10 || week === 11
-        ? 'lat_pulldown'
-        : 'chest_supported_row';
-      addExercise(
-        rowId,
-        week >= 13 ? '2×10' : '2×10–12',
-        repeatSets(2, week >= 13 ? '10' : '10–12'),
-        { note: 'Оберіть один комфортний варіант; вагу не задано.' },
+    if (workoutType === 'C') {
+      const bench = BENCH_C[week];
+      if (!bench) {
+        throw new RangeError(`Не передбачене необов’язкове технічне тренування для ${week}-го тижня.`);
+      }
+      addBench(
+        [segment(bench.sets, bench.reps, bench.athlete1, bench.athlete2)],
+        'Легкий технічний жим. Пропустити за втоми, болю або браку часу.',
       );
-      if (rowId === 'chest_supported_row') {
-        const rowPrescription = exercisePrescriptions.chest_supported_row;
-        if (rowPrescription) {
-          rowPrescription.note = 'Оберіть комфортний варіант тяги з опорою грудьми; вагу не задано.';
+      addExercise('hammer_curls', week >= 17 ? '2×10 легко' : '2×10–12', repeatSets(2, week >= 17 ? '10' : '10–12'), {
+        note: 'Легка або помірна вага, без болю та без відмови.',
+      });
+      if (week < 17) {
+        const rowId = week === 1 || week === 2 || week === 3 || week === 5 || week === 6 || week === 7 || week === 9 || week === 10 || week === 11
+          ? 'lat_pulldown'
+          : 'chest_supported_row';
+        addExercise(
+          rowId,
+          week >= 13 ? '2×10' : '2×10–12',
+          repeatSets(2, week >= 13 ? '10' : '10–12'),
+          { note: 'Оберіть один комфортний варіант; вагу не задано.' },
+        );
+        if (rowId === 'chest_supported_row') {
+          const rowPrescription = exercisePrescriptions.chest_supported_row;
+          if (rowPrescription) {
+            rowPrescription.note = 'Оберіть комфортний варіант тяги з опорою грудьми; вагу не задано.';
+          }
         }
       }
+      addDeadBug(2, '8', week >= 17 ? '1–2×8 на сторону' : '2×8 на сторону', week >= 17);
+    } else {
+      addExercise('split_squat', '2–3×8–12', repeatSets(3, '8–12', { optionalFinalSet: true }), {
+        note: 'Без болю у попереку. Василю не використовувати навантажені нахили або гіперекстензію.',
+        isOptional: true,
+      });
+      addLatPulldown(3, '10–12', '2–3×10–12', 'Вертикальна або горизонтальна тяга; вага не задана.', true);
+      addExercise('lateral_raises', '2×12–20', repeatSets(2, '12–20'), {
+        note: 'Допоміжна вправа без фіксованої ваги.',
+      });
+      addExercise('rear_delt_fly', '2×12–20', repeatSets(2, '12–20'), {
+        note: 'З опорою грудьми або комфортним тренажером.',
+      });
+      addExercise('calf_machine', '2–3×12–20', repeatSets(3, '12–20', { optionalFinalSet: true }), {
+        note: 'Легко або помірно; вага індивідуальна.',
+        isOptional: true,
+      });
+      addExercise('plank_core', '2×20–40 с', repeatSets(2, '20–40 с'), {
+        note: 'Зупинити при втраті техніки.',
+      });
     }
-    addDeadBug(2, '8', week >= 17 ? '1–2×8 на сторону' : '2×8 на сторону', week >= 17);
   }
 
   const title =
@@ -355,7 +376,9 @@ function createWorkout(sequenceNumber: number, week: number, workoutType: Prepar
       ? week === 19 ? 'Легкий жим' : week >= 17 ? 'Передзмагальне силове тренування' : DELOAD_WEEKS.has(week) ? 'Силове тренування — розвантаження' : 'Силове тренування'
       : workoutType === 'B'
         ? week === 19 ? 'Дуже легке тренування' : week >= 17 ? 'Об’ємне тренування — легше' : DELOAD_WEEKS.has(week) ? 'Об’ємне тренування — розвантаження' : 'Об’ємне тренування'
-        : 'Легке технічне тренування';
+        : workoutType === 'C'
+          ? 'Легке технічне тренування'
+          : 'Допоміжне тренування';
 
   return {
     id: `training_${String(sequenceNumber).padStart(2, '0')}`,
@@ -364,22 +387,26 @@ function createWorkout(sequenceNumber: number, week: number, workoutType: Prepar
     weekNumber: week,
     workoutType,
     title,
-    subtitle: `ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} ІЗ 53 • ТИЖДЕНЬ ${week}`,
+    subtitle: `ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} ІЗ 67 • ТИЖДЕНЬ ${week}`,
     emphasis: workoutType === 'C'
       ? 'Легкий технічний жим і допоміжні вправи. Додатковий крок можна пропустити.'
-      : workoutType === 'A'
-        ? 'Силовий жим із паузою та основний суворий підйом на біцепс.'
-        : 'Об’ємний жим із паузою, легший біцепс і допоміжна робота.',
+      : workoutType === 'D'
+        ? 'Допоміжна робота для ніг, спини, дельт і корпуса. Вагу підбирати індивідуально.'
+        : workoutType === 'A'
+          ? 'Силовий жим із паузою та основний суворий підйом на біцепс.'
+          : 'Об’ємний жим із паузою, легший біцепс і допоміжна робота.',
     approxMinutes: 40,
     muscleGroupsText: workoutType === 'C'
       ? 'Груди • Біцепс • Спина • Корпус'
-      : workoutType === 'A'
-        ? 'Груди • Біцепс • Спина • Корпус'
-        : 'Груди • Біцепс • Спина • Ноги',
+      : workoutType === 'D'
+        ? 'Ноги • Спина • Дельти • Литки • Корпус'
+        : workoutType === 'A'
+          ? 'Груди • Біцепс • Спина • Корпус'
+          : 'Груди • Біцепс • Спина • Ноги',
     activeMuscles: [...new Set(exercises.flatMap((exercise) => [exercise.primaryMuscle, ...exercise.secondaryMuscles]))],
     exercises,
     exercisePrescriptions,
-    isOptional: workoutType === 'C',
+    isOptional: workoutType === 'C' || workoutType === 'D',
     cycleVariationNotice:
       'Перед тренуванням — 3–5 хвилин легкої розминки та поступові розминкові підходи до жиму. У більшості робочих підходів залишати близько 2 повторень у запасі; припинити рух за болю або нестабільної техніки.',
   };
@@ -392,6 +419,9 @@ function createProgram(): TrainingWorkout[] {
     if (BENCH_C[week]) {
       types.push('C');
     }
+    if ([1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 18].includes(week)) {
+      types.push('D');
+    }
     for (const workoutType of types) {
       sessions.push(createWorkout(sessions.length + 1, week, workoutType));
     }
@@ -402,8 +432,8 @@ function createProgram(): TrainingWorkout[] {
 
 export const PREPARATION_PROGRAM = createProgram();
 
-if (PREPARATION_PROGRAM.length !== 53) {
-  throw new Error(`Очікувалося 53 тренування, отримано ${PREPARATION_PROGRAM.length}.`);
+if (PREPARATION_PROGRAM.length !== 67) {
+  throw new Error(`Очікувалось 67 тренувань, отримано ${PREPARATION_PROGRAM.length}.`);
 }
 
 export function getPreparationWorkout(sequenceNumber: number): TrainingWorkout {

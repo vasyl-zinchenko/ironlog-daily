@@ -2,8 +2,10 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { getPreparationWorkout, PREPARATION_PROGRAM } from '../data/preparationProgram';
 import { formatUkrainianDate } from './useLocalDate';
 import type { AthleteId } from '../types/workout';
+import type { ExerciseAdaptiveLog } from '../types/workout';
 
 const STORAGE_KEY = 'ironlog_20_week_sequential_program_v1';
+const INITIAL_CURRENT_INDEX = 2;
 
 export type WorkoutHistoryStatus = 'started' | 'completed' | 'skipped';
 
@@ -17,6 +19,7 @@ export interface WorkoutHistoryEntry {
 interface AthleteProgramProgress {
   currentIndex: number;
   history: Record<string, WorkoutHistoryEntry>;
+  exerciseLogs: ExerciseAdaptiveLog[];
 }
 
 interface StoredProgramState {
@@ -29,7 +32,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function emptyAthleteProgress(): AthleteProgramProgress {
-  return { currentIndex: 0, history: {} };
+  return { currentIndex: INITIAL_CURRENT_INDEX, history: {}, exerciseLogs: [] };
 }
 
 function normalizeAthleteProgress(value: unknown): AthleteProgramProgress {
@@ -38,8 +41,8 @@ function normalizeAthleteProgress(value: unknown): AthleteProgramProgress {
   }
 
   const index = typeof value.currentIndex === 'number' && Number.isFinite(value.currentIndex)
-    ? Math.max(0, Math.min(PREPARATION_PROGRAM.length - 1, Math.trunc(value.currentIndex)))
-    : 0;
+    ? Math.max(INITIAL_CURRENT_INDEX, Math.min(PREPARATION_PROGRAM.length - 1, Math.trunc(value.currentIndex)))
+    : INITIAL_CURRENT_INDEX;
   const history: Record<string, WorkoutHistoryEntry> = {};
   if (isRecord(value.history)) {
     for (const [workoutId, rawEntry] of Object.entries(value.history)) {
@@ -65,7 +68,16 @@ function normalizeAthleteProgress(value: unknown): AthleteProgramProgress {
       }
     }
   }
-  return { currentIndex: index, history };
+  const exerciseLogs: ExerciseAdaptiveLog[] = Array.isArray(value.exerciseLogs)
+    ? value.exerciseLogs.filter((entry): entry is ExerciseAdaptiveLog =>
+        isRecord(entry)
+        && typeof entry.exerciseId === 'string'
+        && typeof entry.createdAt === 'string'
+        && Array.isArray(entry.actualSets)
+        && Array.isArray(entry.plannedSets),
+      )
+    : [];
+  return { currentIndex: index, history, exerciseLogs };
 }
 
 function isAthleteId(value: unknown): value is AthleteId {
@@ -99,6 +111,9 @@ export function usePreparationProgram() {
   );
   const formattedProgramNumber = computed(() => String(currentProgram.value.sequenceNumber).padStart(2, '0'));
   const todayDateInfo = computed(() => formatUkrainianDate(new Date()));
+  const exerciseLogs = computed(() =>
+    athleteProgress.value[selectedAthlete.value].exerciseLogs,
+  );
   const currentStatus = computed<WorkoutHistoryStatus | 'pending'>(() => {
     return athleteProgress.value[selectedAthlete.value].history[currentProgram.value.id]?.status ?? 'pending';
   });
@@ -123,9 +138,10 @@ export function usePreparationProgram() {
           athlete_1: normalizeAthleteProgress(parsed.athletes.athlete_1),
           athlete_2: normalizeAthleteProgress(parsed.athletes.athlete_2),
         };
-        const sharedIndex = athleteProgress.value[selectedAthlete.value].currentIndex;
-        athleteProgress.value.athlete_1.currentIndex = sharedIndex;
-        athleteProgress.value.athlete_2.currentIndex = sharedIndex;
+        athleteProgress.value.athlete_1.currentIndex =
+          athleteProgress.value[selectedAthlete.value].currentIndex;
+        athleteProgress.value.athlete_2.currentIndex =
+          athleteProgress.value[selectedAthlete.value].currentIndex;
       }
     } catch (error) {
       console.warn('Не вдалося завантажити стан послідовної програми.', error);
@@ -159,11 +175,26 @@ export function usePreparationProgram() {
     }, 4000);
   }
 
+  function recordExerciseLog(log: ExerciseAdaptiveLog, athleteId: AthleteId = selectedAthlete.value) {
+    const progress = athleteProgress.value[athleteId];
+    progress.exerciseLogs.push(log);
+  }
+
+  function setAthleteSessionStatus(
+    athleteId: AthleteId,
+    status: 'completed' | 'skipped',
+  ) {
+    const progress = athleteProgress.value[athleteId];
+    const timestamp = new Date().toISOString();
+    progress.history[currentProgram.value.id] = status === 'completed'
+      ? { status: 'completed', completedAt: timestamp }
+      : { status: 'skipped', skippedAt: timestamp };
+  }
+
   function transitionToNextWorkout() {
     const nextIndex = Math.min(currentIndex.value + 1, PREPARATION_PROGRAM.length - 1);
-    for (const progress of Object.values(athleteProgress.value)) {
-      progress.currentIndex = nextIndex;
-    }
+    athleteProgress.value.athlete_1.currentIndex = nextIndex;
+    athleteProgress.value.athlete_2.currentIndex = nextIndex;
     isTransitioning.value = true;
     if (transitionTimer) {
       clearTimeout(transitionTimer);
@@ -175,32 +206,30 @@ export function usePreparationProgram() {
 
   function markWorkoutStarted() {
     const timestamp = new Date().toISOString();
-    for (const progress of Object.values(athleteProgress.value)) {
-      if (!progress.history[currentProgram.value.id]) {
-        progress.history[currentProgram.value.id] = {
-          status: 'started',
-          startedAt: timestamp,
-        };
-      }
+    const progress = athleteProgress.value[selectedAthlete.value];
+    if (!progress.history[currentProgram.value.id]) {
+      progress.history[currentProgram.value.id] = {
+        status: 'started',
+        startedAt: timestamp,
+      };
     }
   }
 
   function saveCurrentStatus(status: Exclude<WorkoutHistoryStatus, 'started'>) {
     const timestamp = new Date().toISOString();
-    for (const progress of Object.values(athleteProgress.value)) {
-      const previousEntry = progress.history[currentProgram.value.id];
-      progress.history[currentProgram.value.id] = status === 'completed'
-        ? {
-            status,
-            ...(previousEntry?.startedAt ? { startedAt: previousEntry.startedAt } : {}),
-            completedAt: timestamp,
-          }
-        : {
-            status,
-            ...(previousEntry?.startedAt ? { startedAt: previousEntry.startedAt } : {}),
-            skippedAt: timestamp,
-          };
-    }
+    const progress = athleteProgress.value[selectedAthlete.value];
+    const previousEntry = progress.history[currentProgram.value.id];
+    progress.history[currentProgram.value.id] = status === 'completed'
+      ? {
+          status,
+          ...(previousEntry?.startedAt ? { startedAt: previousEntry.startedAt } : {}),
+          completedAt: timestamp,
+        }
+      : {
+          status,
+          ...(previousEntry?.startedAt ? { startedAt: previousEntry.startedAt } : {}),
+          skippedAt: timestamp,
+        };
   }
 
   function finishWorkout() {
@@ -256,6 +285,9 @@ export function usePreparationProgram() {
     isTransitioning,
     currentStatus,
     isProgramComplete,
+    exerciseLogs,
+    recordExerciseLog,
+    setAthleteSessionStatus,
     markWorkoutStarted,
     finishWorkout,
     skipWorkout,

@@ -50,7 +50,7 @@ const expectedBenchB: BenchSegmentExpectation[] = [
 
 const optionalWeeks = [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 18];
 
-function getWorkout(week: number, workoutType: 'A' | 'B' | 'C') {
+function getWorkout(week: number, workoutType: 'A' | 'B' | 'C' | 'D') {
   const workout = PREPARATION_PROGRAM.find(
     (entry) => entry.weekNumber === week && entry.workoutType === workoutType,
   );
@@ -80,10 +80,10 @@ function benchSegments(week: number, workoutType: 'A' | 'B'): BenchSegmentExpect
 }
 
 describe('20-week competition preparation program', () => {
-  it('contains 53 sequential workouts with optional C sessions only in scheduled weeks', () => {
-    expect(PREPARATION_PROGRAM).toHaveLength(53);
+  it('contains 67 sequential workouts with optional C and D sessions in scheduled weeks', () => {
+    expect(PREPARATION_PROGRAM).toHaveLength(67);
     expect(PREPARATION_PROGRAM.map(({ sequenceNumber }) => sequenceNumber)).toEqual(
-      Array.from({ length: 53 }, (_, index) => index + 1),
+      Array.from({ length: 67 }, (_, index) => index + 1),
     );
 
     for (let week = 1; week <= 19; week += 1) {
@@ -91,10 +91,12 @@ describe('20-week competition preparation program', () => {
       expect(getWorkout(week, 'B').weekNumber).toBe(week);
       expect(PREPARATION_PROGRAM.filter((entry) => entry.weekNumber === week && entry.workoutType === 'C'))
         .toHaveLength(optionalWeeks.includes(week) ? 1 : 0);
+      expect(PREPARATION_PROGRAM.filter((entry) => entry.weekNumber === week && entry.workoutType === 'D'))
+        .toHaveLength(optionalWeeks.includes(week) ? 1 : 0);
     }
-    expect(getPreparationWorkout(53).title).toBe('Змагальний день');
-    expect(getPreparationWorkout(53).exercises).toHaveLength(0);
-    expect(() => getPreparationWorkout(54)).toThrow(RangeError);
+    expect(getPreparationWorkout(67).title).toBe('Змагальний день');
+    expect(getPreparationWorkout(67).exercises).toHaveLength(0);
+    expect(() => getPreparationWorkout(68)).toThrow(RangeError);
   });
 
   it('matches every specified weekly A and B paused-bench load without recalculation', () => {

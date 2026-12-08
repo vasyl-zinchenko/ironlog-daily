@@ -1,26 +1,29 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Check, ChevronDown, ChevronUp, Dumbbell } from 'lucide-vue-next';
 import type { Exercise } from '../../types/exercise';
 import ExercisePhotos from './ExercisePhotos.vue';
 import MuscleMap from './MuscleMap.vue';
 import ExerciseDetails from './ExerciseDetails.vue';
 import AlternativeExercises from './AlternativeExercises.vue';
-import type { AthleteId, ExercisePrescription } from '../../types/workout';
+import type { ActualSetInput, AthleteId, ExercisePrescription } from '../../types/workout';
 
 const props = defineProps<{
   exercise: Exercise;
   orderIndex: number;
   isCompleted: boolean;
   prescription?: ExercisePrescription;
+  selectedAthleteId: AthleteId;
+  actualSets?: ActualSetInput[];
 }>();
 
 const emit = defineEmits<{
   (event: 'toggle-complete'): void;
+  (event: 'update-set', setIndex: number, set: ActualSetInput): void;
 }>();
 
 const isExpanded = ref(false);
-const athleteIds: AthleteId[] = ['athlete_1', 'athlete_2'];
+const athleteIds = computed<AthleteId[]>(() => [props.selectedAthleteId]);
 const athleteNames: Record<AthleteId, string> = {
   athlete_1: 'Василь',
   athlete_2: 'Роман',
@@ -45,6 +48,22 @@ function plannedSetDescription(index: number, athleteId: AthleteId) {
 
 function toggleExpand() {
   isExpanded.value = !isExpanded.value;
+}
+
+function getActualSet(setIndex: number): ActualSetInput {
+  return props.actualSets?.[setIndex] ?? {
+    weightKg: 0,
+    reps: 0,
+  };
+}
+
+function updateActualSet(setIndex: number, patch: Partial<ActualSetInput>) {
+  emit('update-set', setIndex, { ...getActualSet(setIndex), ...patch });
+}
+
+function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Event) {
+  const value = Number((event.target as HTMLInputElement).value);
+  updateActualSet(setIndex, { [field]: Number.isFinite(value) && value >= 0 ? value : undefined });
 }
 </script>
 
@@ -120,6 +139,26 @@ function toggleExpand() {
             <div class="athlete-set-heading">
               <strong>{{ athleteNames[athleteId] }}</strong>
               <span>{{ plannedSetDescription(setIndex, athleteId) }}</span>
+            </div>
+            <div v-if="exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl'" class="set-fact-grid">
+              <label>Вага, кг
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  :value="getActualSet(setIndex).weightKg || ''"
+                  @input="updateNumberSet(setIndex, 'weightKg', $event)"
+                />
+              </label>
+              <label>Повторення
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  :value="getActualSet(setIndex).reps || ''"
+                  @input="updateNumberSet(setIndex, 'reps', $event)"
+                />
+              </label>
             </div>
           </section>
         </div>
@@ -243,20 +282,54 @@ function toggleExpand() {
 
 .athlete-set-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
 .athlete-set-panel {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
+  width: 100%;
   gap: 4px;
   min-width: 0;
   padding: 9px;
   background: var(--app-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
+}
+
+.set-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.set-fact-grid label,
+.fact-check {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.set-fact-grid input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 3px;
+  padding: 6px;
+  border: 1px solid var(--border-accent);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text-strong);
+}
+
+.fact-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
 }
 
 .athlete-set-heading {
