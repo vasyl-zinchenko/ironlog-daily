@@ -4,7 +4,7 @@ import ProgressPanel from '../components/workout/ProgressPanel.vue';
 import { usePreparationProgram } from '../composables/usePreparationProgram';
 
 const emit = defineEmits<{ (event: 'back'): void }>();
-const { selectedAthlete, exerciseLogs } = usePreparationProgram();
+const { selectedAthlete, exerciseLogs, targetCategories, setTargetCategory } = usePreparationProgram();
 const athleteName = computed(() =>
   selectedAthlete.value === 'athlete_1' ? 'Василь' : 'Роман',
 );
@@ -32,7 +32,12 @@ const athleteName = computed(() =>
         </button>
       </div>
     </header>
-    <ProgressPanel :athlete-id="selectedAthlete" :logs="exerciseLogs" />
+    <ProgressPanel
+      :athlete-id="selectedAthlete"
+      :logs="exerciseLogs"
+      :target-categories="targetCategories"
+      @update-category="(field, category) => setTargetCategory(selectedAthlete, field, category)"
+    />
   </main>
 </template>
 

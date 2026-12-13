@@ -14,10 +14,12 @@ const props = defineProps<{
   prescription?: ExercisePrescription;
   selectedAthleteId: AthleteId;
   actualSets?: ActualSetInput[];
+  isCompleted?: boolean;
 }>();
 
 const emit = defineEmits<{
   (event: 'update-set', setIndex: number, set: ActualSetInput): void;
+  (event: 'toggle-completed'): void;
 }>();
 
 const isExpanded = ref(false);
@@ -100,8 +102,17 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 </script>
 
 <template>
-  <article class="exercise-card" :class="{ 'card-open': isExpanded }">
+  <article class="exercise-card" :class="{ 'card-open': isExpanded, 'card-completed': isCompleted }">
     <header class="card-header-bar">
+      <label class="exercise-check-label" :title="isCompleted ? 'Позначено як виконану' : 'Відмітити вправу виконаною'" @click.stop>
+        <input
+          type="checkbox"
+          class="exercise-checkbox"
+          :checked="Boolean(isCompleted)"
+          :aria-label="`Відмітити вправу ${exercise.name} як виконану`"
+          @change="emit('toggle-completed')"
+        />
+      </label>
       <button
         type="button"
         class="exercise-summary-button"
@@ -232,6 +243,60 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   border-color: #0284C7;
   background: #FFFFFF;
   box-shadow: 0 8px 24px rgba(2, 132, 199, 0.12);
+}
+
+.exercise-card.card-completed,
+.exercise-card.card-completed.card-open {
+  background: #DCFCE7;
+  border-color: #4ADE80;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.14);
+}
+
+.exercise-card.card-completed .card-header-bar {
+  background: #DCFCE7;
+}
+
+.exercise-card.card-completed .card-accordion-body {
+  background: #ECFDF5;
+  border-top-color: #86EFAC;
+}
+
+.exercise-card.card-completed .exercise-summary-button:hover {
+  background: #BBF7D0;
+}
+
+.exercise-card.card-completed .order-num {
+  background: #BBF7D0;
+  border-color: #4ADE80;
+  color: #166534;
+}
+
+.exercise-card.card-completed .sets-reps-pill {
+  background: #BBF7D0;
+  border-color: #4ADE80;
+  color: #166534;
+}
+
+.exercise-card.card-completed .set-log-row {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+}
+
+.exercise-check-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.exercise-checkbox {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #16A34A;
+  cursor: pointer;
 }
 
 .card-header-bar {

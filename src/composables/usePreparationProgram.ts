@@ -6,7 +6,7 @@ import {
   PREPARATION_PROGRAM_VERSION,
 } from '../data/preparationProgram';
 import type { LegExerciseId } from '../data/preparationProgram';
-import { formatUkrainianDate } from './useLocalDate';
+import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
 import type {
   AthleteId,
   AthleteLoads,
@@ -30,6 +30,11 @@ export interface WorkoutHistoryEntry {
   legExerciseId?: LegExerciseId;
 }
 
+export interface AthleteTargetCategories {
+  benchCategory: string | null;
+  curlCategory: string | null;
+}
+
 interface AthleteProgramProgress {
   currentIndex: number;
   history: Record<string, WorkoutHistoryEntry>;
@@ -38,11 +43,17 @@ interface AthleteProgramProgress {
     benchPressKg: number;
     strictCurlKg: number;
   };
+  targetCategories: AthleteTargetCategories;
 }
 
 const INITIAL_TRAINING_MAXIMUMS: Record<AthleteId, AthleteProgramProgress['trainingMaximums']> = {
   athlete_1: { benchPressKg: 115, strictCurlKg: 35 },
   athlete_2: { benchPressKg: 85, strictCurlKg: 35 },
+};
+
+const INITIAL_TARGET_CATEGORIES: Record<AthleteId, AthleteTargetCategories> = {
+  athlete_1: { benchCategory: '83', curlCategory: '90' },
+  athlete_2: { benchCategory: '90', curlCategory: '90' },
 };
 
 interface StoredProgramState {
@@ -62,6 +73,7 @@ function emptyAthleteProgress(athleteId: AthleteId): AthleteProgramProgress {
     history: {},
     exerciseLogs: [],
     trainingMaximums: { ...INITIAL_TRAINING_MAXIMUMS[athleteId] },
+    targetCategories: { ...INITIAL_TARGET_CATEGORIES[athleteId] },
   };
 }
 
@@ -120,7 +132,16 @@ function normalizeAthleteProgress(value: unknown, athleteId: AthleteId): Athlete
   if (typeof rawMaximums.strictCurlKg === 'number' && Number.isFinite(rawMaximums.strictCurlKg) && rawMaximums.strictCurlKg > 0) {
     trainingMaximums.strictCurlKg = rawMaximums.strictCurlKg;
   }
-  return { currentIndex: index, history, exerciseLogs, trainingMaximums };
+  const rawCategories = isRecord(value.targetCategories) ? value.targetCategories : {};
+  const targetCategories: AthleteTargetCategories = {
+    benchCategory: rawCategories.benchCategory === null || typeof rawCategories.benchCategory === 'string'
+      ? rawCategories.benchCategory
+      : INITIAL_TARGET_CATEGORIES[athleteId].benchCategory,
+    curlCategory: rawCategories.curlCategory === null || typeof rawCategories.curlCategory === 'string'
+      ? rawCategories.curlCategory
+      : INITIAL_TARGET_CATEGORIES[athleteId].curlCategory,
+  };
+  return { currentIndex: index, history, exerciseLogs, trainingMaximums, targetCategories };
 }
 
 function isAthleteId(value: unknown): value is AthleteId {
@@ -207,7 +228,7 @@ function getRecordedWeight(
 
 export function usePreparationProgram() {
   const selectedAthlete = ref<AthleteId>('athlete_1');
-  const introVolumeOverridePending = ref(false);
+  const introVolumeOverridePending = ref(true);
   const athleteProgress = ref<Record<AthleteId, AthleteProgramProgress>>({
     athlete_1: emptyAthleteProgress('athlete_1'),
     athlete_2: emptyAthleteProgress('athlete_2'),
@@ -384,7 +405,7 @@ export function usePreparationProgram() {
     const days = [...new Set(
       Object.values(athleteProgress.value.athlete_1.history)
         .filter((entry) => entry.status === 'completed' && entry.completedAt)
-        .map((entry) => entry.completedAt!.slice(0, 10)),
+        .map((entry) => getLocalTodayDateString(new Date(entry.completedAt!))),
     )].sort((a, b) => b.localeCompare(a));
     if (days.length < 2) return null;
 
@@ -396,7 +417,7 @@ export function usePreparationProgram() {
       streak += 1;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalTodayDateString();
     const lastTrainingDay = Date.parse(`${days[0]}T00:00:00Z`);
     const todayTime = Date.parse(`${today}T00:00:00Z`);
     const daysSinceTraining = (todayTime - lastTrainingDay) / 86_400_000;
@@ -455,7 +476,7 @@ export function usePreparationProgram() {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     let failures = 0;
     for (const log of logs) {
-      if (log.status === 'GREEN') break;
+      if (log.status !== 'ORANGE' && log.status !== 'RED') break;
       failures += 1;
     }
     return failures;
@@ -563,6 +584,30 @@ export function usePreparationProgram() {
     } else if (exerciseId === 'strict_barbell_curl') {
       maximums.strictCurlKg = Math.round((maximums.strictCurlKg + 0.5) * 10) / 10;
     }
+  }
+
+  function updateTrainingMaximumAfterFailure(athleteId: AthleteId, exerciseId: string) {
+    const maximums = athleteProgress.value[athleteId].trainingMaximums;
+    if (exerciseId === 'bench_press_paused') {
+      maximums.benchPressKg = Math.max(40, Math.round((maximums.benchPressKg - 2.5) * 10) / 10);
+    } else if (exerciseId === 'strict_barbell_curl') {
+      maximums.strictCurlKg = Math.max(15, Math.round((maximums.strictCurlKg - 0.5) * 10) / 10);
+    }
+  }
+
+  const targetCategories = computed(() =>
+    athleteProgress.value[selectedAthlete.value].targetCategories,
+  );
+
+  function setTargetCategory(
+    athleteId: AthleteId,
+    field: 'benchCategory' | 'curlCategory',
+    category: string | null,
+  ) {
+    athleteProgress.value[athleteId].targetCategories = {
+      ...athleteProgress.value[athleteId].targetCategories,
+      [field]: category,
+    };
   }
 
   function setAthleteSessionStatus(
@@ -681,10 +726,13 @@ export function usePreparationProgram() {
     currentStatus,
     isProgramComplete,
     exerciseLogs,
+    targetCategories,
+    setTargetCategory,
     getConsecutiveSuccesses,
     getConsecutiveFailures,
     recordExerciseLog,
     updateTrainingMaximumAfterSuccess,
+    updateTrainingMaximumAfterFailure,
     setAthleteSessionStatus,
     markWorkoutStarted,
     finishWorkout,

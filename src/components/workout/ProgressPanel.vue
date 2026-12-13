@@ -10,6 +10,7 @@ import {
   Legend,
 } from 'chart.js';
 import type { AthleteId, ExerciseAdaptiveLog } from '../../types/workout';
+import type { AthleteTargetCategories } from '../../composables/usePreparationProgram';
 import {
   getBestSingle,
   getSessionAnalytics,
@@ -21,6 +22,11 @@ Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, L
 const props = defineProps<{
   athleteId: AthleteId;
   logs: ExerciseAdaptiveLog[];
+  targetCategories?: AthleteTargetCategories;
+}>();
+
+const emit = defineEmits<{
+  (event: 'update-category', field: 'benchCategory' | 'curlCategory', category: string | null): void;
 }>();
 
 const benchE1rmCanvas = ref<HTMLCanvasElement | null>(null);
@@ -51,9 +57,47 @@ function calculateIndex(points: ReturnType<typeof getSessionAnalytics>, exercise
 
 const benchIndex = computed(() => calculateIndex(benchPoints.value, 'bench_press_paused'));
 const curlIndex = computed(() => calculateIndex(curlPoints.value, 'strict_barbell_curl'));
-const benchTarget = computed(() => props.athleteId === 'athlete_1' ? 152.5 : 140);
+
+const benchCategoryOptions = computed(() => props.athleteId === 'athlete_1'
+  ? [
+      { value: '83', label: 'ФПУ/IPF до 83 кг (152,5 кг)', norm: 152.5 },
+      { value: '93', label: 'ФПУ/IPF до 93 кг (162,5 кг)', norm: 162.5 },
+    ]
+  : [
+      { value: '82.5', label: 'AWPC Ukraine до 82,5 кг (135 кг)', norm: 135 },
+      { value: '90', label: 'AWPC Ukraine до 90 кг (140 кг)', norm: 140 },
+    ]);
+
+const curlCategoryOptions = [
+  { value: '82.5', label: 'УФНП до 82,5 кг (50 кг)', norm: 50 },
+  { value: '90', label: 'УФНП до 90 кг (57,5 кг)', norm: 57.5 },
+];
+
+const selectedBenchCategory = computed(() => props.targetCategories?.benchCategory ?? null);
+const selectedCurlCategory = computed(() => props.targetCategories?.curlCategory ?? null);
+
+const benchTarget = computed<number | null>(() => {
+  const match = benchCategoryOptions.value.find((opt) => opt.value === selectedBenchCategory.value);
+  return match ? match.norm : null;
+});
 const benchFederation = computed(() => props.athleteId === 'athlete_1' ? 'ФПУ/IPF' : 'AWPC Ukraine');
-const curlTarget = computed(() => 57.5);
+const curlTarget = computed<number | null>(() => {
+  const match = curlCategoryOptions.find((opt) => opt.value === selectedCurlCategory.value);
+  return match ? match.norm : null;
+});
+
+function formatIndexValue(indexValue: number | null): string {
+  if (indexValue === null) return 'Недостатньо даних для базового індексу';
+  const rounded = Math.round(indexValue);
+  const delta = rounded - 100;
+  if (delta === 0) return '100 (базова точка)';
+  return `${rounded} (${delta > 0 ? '+' : '−'}${Math.abs(delta)}% від бази)`;
+}
+
+function handleCategoryChange(field: 'benchCategory' | 'curlCategory', event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  emit('update-category', field, value === '' ? null : value);
+}
 const benchSingle = computed(() => getBestSingle(props.logs, 'bench_press_paused'));
 const curlSingle = computed(() => getBestSingle(props.logs, 'strict_barbell_curl'));
 const athleteName = computed(() => props.athleteId === 'athlete_1' ? 'Василь' : 'Роман');
@@ -122,8 +166,8 @@ function renderCharts() {
                   const point = points[context.dataIndex];
                   if (!point) return '';
                   return metric === 'e1rm'
-                    ? `${point.weightKg} кг × ${point.reps} • e1RM ${point.e1rm?.toFixed(1) ?? '—'} кг`
-                    : `${point.weightKg} кг × ${point.reps} • тоннаж ${point.volume} кг`;
+                    ? `${title}: ${point.weightKg} кг × ${point.reps} • e1RM ${point.e1rm?.toFixed(1) ?? '—'} кг`
+                    : `${title}: ${point.weightKg} кг × ${point.reps} • тоннаж ${point.volume} кг`;
                 },
               },
             },
@@ -204,31 +248,64 @@ onUnmounted(() => {
 <template>
   <section class="progress-panel" aria-label="Аналітика прогресу">
     <h3>Прогрес: {{ athleteName }}</h3>
-    <p class="disclaimer">Розрахунковий максимум і цільові показники — індикатор тренду, не фактичний 1ПМ або зарахування КМС.</p>
+    <p class="disclaimer">
+      Розрахунковий максимум (e1RM) — лише індикатор тренду, не фактичний протестований 1ПМ і не зарахування нормативу КМС.
+      Норматив УФНП не є державним спортивним розрядом КМС України.
+    </p>
+    <div class="category-controls" aria-label="Цільові вагові категорії">
+      <label>
+        <span>Категорія жиму ({{ benchFederation }})</span>
+        <select
+          :value="selectedBenchCategory ?? ''"
+          @change="handleCategoryChange('benchCategory', $event)"
+        >
+          <option value="">Не задано</option>
+          <option v-for="opt in benchCategoryOptions" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </option>
+        </select>
+      </label>
+      <label>
+        <span>Категорія біцепса (УФНП)</span>
+        <select
+          :value="selectedCurlCategory ?? ''"
+          @change="handleCategoryChange('curlCategory', $event)"
+        >
+          <option value="">Не задано</option>
+          <option v-for="opt in curlCategoryOptions" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </option>
+        </select>
+      </label>
+    </div>
     <div class="summary-grid">
       <article><strong>Найкращий одиночний жим</strong><span>{{ benchSingle ? `${benchSingle.weightKg} кг × 1` : 'Немає одиночного підходу' }}</span></article>
       <article><strong>Найкращий одиночний біцепс</strong><span>{{ curlSingle ? `${curlSingle.weightKg} кг × 1` : 'Немає одиночного підходу' }}</span></article>
-      <article><strong>e1RM жиму</strong><span>{{ benchPoints.at(-1)?.e1rm.toFixed(1) ?? '—' }} кг</span></article>
-      <article><strong>e1RM біцепса</strong><span>{{ curlPoints.at(-1)?.e1rm.toFixed(1) ?? '—' }} кг</span></article>
-      <article><strong>Індекс жиму</strong><span>{{ benchIndex === null ? 'Недостатньо даних' : benchIndex.toFixed(0) }}</span></article>
-      <article><strong>Індекс біцепса</strong><span>{{ curlIndex === null ? 'Недостатньо даних' : curlIndex.toFixed(0) }}</span></article>
+      <article><strong>Розрахунковий e1RM жиму</strong><span>{{ benchPoints.at(-1)?.e1rm.toFixed(1) ?? '—' }} кг</span></article>
+      <article><strong>Розрахунковий e1RM біцепса</strong><span>{{ curlPoints.at(-1)?.e1rm.toFixed(1) ?? '—' }} кг</span></article>
+      <article><strong>Індекс прогресу жиму</strong><span>{{ formatIndexValue(benchIndex) }}</span></article>
+      <article><strong>Індекс прогресу біцепса</strong><span>{{ formatIndexValue(curlIndex) }}</span></article>
       <article>
         <strong>До цілі жиму {{ benchFederation }}</strong>
-        <span v-if="benchPoints.at(-1)">
+        <span v-if="benchTarget === null">Цільову категорію не задано</span>
+        <span v-else-if="benchPoints.at(-1)">
           {{ (benchTarget - benchPoints.at(-1)!.e1rm).toFixed(1) }} кг до {{ benchTarget }} кг
           ({{ ((benchPoints.at(-1)!.e1rm / benchTarget) * 100).toFixed(1) }}%)
+          <small v-if="athleteId === 'athlete_1' && selectedBenchCategory === '83'" class="goal-note">Амбітна ціль: 155 кг</small>
+          <small v-if="athleteId === 'athlete_2'" class="goal-note">Довгостроковий орієнтир</small>
           <progress :value="Math.min(100, (benchPoints.at(-1)!.e1rm / benchTarget) * 100)" max="100" :aria-label="`Прогрес до нормативу ${benchTarget} кг`" />
         </span>
-        <span v-else>Немає актуального e1RM</span>
+        <span v-else>Немає актуального e1RM (ціль: {{ benchTarget }} кг)</span>
       </article>
       <article>
         <strong>До цілі біцепса УФНП</strong>
-        <span v-if="curlPoints.at(-1)">
+        <span v-if="curlTarget === null">Цільову категорію не задано</span>
+        <span v-else-if="curlPoints.at(-1)">
           {{ (curlTarget - curlPoints.at(-1)!.e1rm).toFixed(1) }} кг до {{ curlTarget }} кг
           ({{ ((curlPoints.at(-1)!.e1rm / curlTarget) * 100).toFixed(1) }}%)
           <progress :value="Math.min(100, (curlPoints.at(-1)!.e1rm / curlTarget) * 100)" max="100" :aria-label="`Прогрес до нормативу ${curlTarget} кг`" />
         </span>
-        <span v-else>Немає актуального e1RM</span>
+        <span v-else>Немає актуального e1RM (ціль: {{ curlTarget }} кг)</span>
       </article>
       <article><strong>Останнє тренування з даними</strong><span>{{ lastTrainingDate ?? 'Немає даних' }}</span></article>
     </div>
@@ -245,6 +322,10 @@ onUnmounted(() => {
 .progress-panel { margin-top: 24px; padding: 14px; background: var(--app-surface); border: 1px solid var(--border-accent); border-radius: 16px; }
 .progress-panel h3 { margin: 0 0 4px; }
 .disclaimer { margin: 0 0 12px; color: var(--text-muted); font-size: 0.72rem; }
+.category-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.category-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); }
+.category-controls select { padding: 7px 10px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--input-surface); color: var(--input-text); font: inherit; font-size: 0.78rem; }
+.goal-note { display: block; margin-top: 2px; font-size: 0.68rem; color: var(--text-muted); }
 .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .summary-grid article { display: flex; flex-direction: column; padding: 9px; border: 1px solid var(--border-subtle); border-radius: 10px; }
 .summary-grid strong { font-size: 0.68rem; }
@@ -254,5 +335,5 @@ onUnmounted(() => {
 .chart-grid article { min-width: 0; }
 .chart-grid h4 { margin: 0 0 6px; font-size: 0.76rem; }
 .chart-box { height: 220px; }
-@media (max-width: 700px) { .summary-grid, .chart-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .summary-grid, .chart-grid, .category-controls { grid-template-columns: 1fr; } }
 </style>

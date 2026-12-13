@@ -1,7 +1,6 @@
 import { EXERCISE_LIBRARY } from './exercises';
 import type { Exercise } from '../types/exercise';
 import type {
-  AthleteId,
   AthleteLoads,
   ExercisePrescription,
   PreparationSessionType,
@@ -109,12 +108,19 @@ function repeatSets(
 }
 
 function benchSetPlan(segments: BenchSegment[], athlete2Reps?: string): PrescribedSet[] {
-  return segments.flatMap(({ sets, reps, loads }) =>
-    repeatSets(sets, reps, { athleteLoads: loads }).map((set) => ({
+  const workingSegment = segments.find((item) => item.reps !== '1') ?? segments[0];
+  const athlete2WorkingLoad = workingSegment?.loads.athlete_2;
+
+  return segments.flatMap(({ sets, reps, loads }) => {
+    const isVasylSingle = reps === '1' && Boolean(athlete2Reps);
+    const effectiveLoads: AthleteLoads = isVasylSingle && athlete2WorkingLoad !== undefined
+      ? { athlete_1: loads.athlete_1, athlete_2: athlete2WorkingLoad }
+      : loads;
+    return repeatSets(sets, reps, { athleteLoads: effectiveLoads }).map((set) => ({
       ...set,
       ...(athlete2Reps ? { athleteReps: { athlete_2: athlete2Reps } } : {}),
-    })),
-  );
+    }));
+  });
 }
 
 function benchSummary(segments: BenchSegment[]): string {
@@ -259,7 +265,7 @@ function createWorkout(
     addStrictCurl(CURL_STRENGTH[week] ?? { sets: 1, reps: '4-6', load: 20 });
     const chinupSets = reduced ? 2 : 3;
     addExercise('chinups_supinated', `${chinupSets}×5–8`, repeatSets(chinupSets, '5–8'), {
-      note: 'Якщо повні повторення не виходять, замінити вертикальною тягою зворотним хватом із тим самим обсягом.',
+      note: 'Якщо повні повторення не виходять, замінити вертикальною тягою зворотним хватом — 2–3×8–12.',
     });
   } else if (workoutType === '2') {
     addLegExercise(
@@ -287,7 +293,7 @@ function createWorkout(
     addInclineDumbbellPress();
     const tricepsSets = reduced ? 1 : 2;
     addExercise('french_press', `${tricepsSets}×10–12`, repeatSets(tricepsSets, '10–12'), {
-      note: 'Контрольовано, без відмови. За дискомфорту в ліктях замінити легким розгинанням руки з гантеллю.',
+      note: 'Контрольовано, без відмови. За дискомфорту в ліктях замінити легким розгинанням руки з гантеллю — 2×12–15.',
     });
     const lateralSets = reduced ? 1 : 2;
     addExercise('lateral_raises', `${lateralSets}×12–20`, repeatSets(lateralSets, '12–20'), {
@@ -304,7 +310,7 @@ function createWorkout(
     }
     const pullupSets = reduced ? 2 : 3;
     addExercise('pullups', `${pullupSets}×4–8`, repeatSets(pullupSets, '4–8'), {
-      note: 'Якщо повторень недостатньо, використовувати вертикальну тягу прямим хватом із тим самим обсягом.',
+      note: 'Якщо повторень недостатньо, використовувати вертикальну тягу прямим хватом — 3×8–12.',
     });
     const rowSets = reduced ? 2 : 3;
     addExercise('chest_supported_row', `${rowSets}×8–12`, repeatSets(rowSets, '8–12'), {

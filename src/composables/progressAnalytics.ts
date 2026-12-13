@@ -39,7 +39,7 @@ export function getSessionAnalytics(
     grouped.set(key, [...(grouped.get(key) ?? []), log]);
   }
 
-  const points: SessionPoint[] = [];
+  const points: (SessionPoint & { _sortKey: string })[] = [];
   for (const [sessionId, sessionLogs] of grouped) {
     const sets = sessionLogs.flatMap((log) => log.actualSets);
     if (sets.length === 0) continue;
@@ -54,7 +54,8 @@ export function getSessionAnalytics(
     const best = withE1rm.reduce((current, candidate) =>
       candidate.e1rm > current.e1rm ? candidate : current,
     );
-    const date = sessionLogs[0]?.createdAt.slice(0, 10) ?? sessionId;
+    const createdAt = sessionLogs[0]?.createdAt ?? sessionId;
+    const date = createdAt.slice(0, 10);
     points.push({
       date,
       exerciseId,
@@ -62,9 +63,12 @@ export function getSessionAnalytics(
       reps: best.set.reps,
       e1rm: best.e1rm,
       volume,
+      _sortKey: createdAt,
     });
   }
-  return points.sort((a, b) => a.date.localeCompare(b.date));
+  return points
+    .sort((a, b) => a._sortKey.localeCompare(b._sortKey))
+    .map(({ _sortKey: _, ...point }) => point);
 }
 
 export function getSessionVolumeAnalytics(
@@ -77,7 +81,7 @@ export function getSessionVolumeAnalytics(
     grouped.set(log.sessionId, [...(grouped.get(log.sessionId) ?? []), log]);
   }
 
-  const points: SessionVolumePoint[] = [];
+  const points: (SessionVolumePoint & { _sortKey: string })[] = [];
   for (const [sessionId, sessionLogs] of grouped) {
     const sets = sessionLogs.flatMap((log) => log.actualSets)
       .filter((set) => Number.isFinite(set.weightKg) && set.weightKg > 0 && set.reps > 0);
@@ -85,14 +89,18 @@ export function getSessionVolumeAnalytics(
     const representativeSet = sets.reduce((best, set) =>
       set.weightKg * set.reps > best.weightKg * best.reps ? set : best,
     );
+    const createdAt = sessionLogs[0]?.createdAt ?? sessionId;
     points.push({
-      date: sessionLogs[0]?.createdAt.slice(0, 10) ?? sessionId,
+      date: createdAt.slice(0, 10),
       weightKg: representativeSet.weightKg,
       reps: representativeSet.reps,
       volume: sets.reduce((sum, set) => sum + set.weightKg * set.reps, 0),
+      _sortKey: createdAt,
     });
   }
-  return points.sort((a, b) => a.date.localeCompare(b.date));
+  return points
+    .sort((a, b) => a._sortKey.localeCompare(b._sortKey))
+    .map(({ _sortKey: _, ...point }) => point);
 }
 
 export function getProgressIndex(points: SessionPoint[]): number | null {

@@ -25,8 +25,7 @@ function yellowWeight(
   currentWeightKg: number,
 ): number {
   if (actualSets.every((set, index) =>
-    set.weightKg >= (plannedSets[index]?.weightKg ?? currentWeightKg)
-    && set.reps >= (plannedSets[index]?.reps ?? 0),
+    set.weightKg >= (plannedSets[index]?.weightKg ?? currentWeightKg),
   )) {
     return currentWeightKg;
   }
@@ -100,10 +99,12 @@ export function evaluateExerciseLoad(input: {
   const plannedReps = plannedSets.reduce((sum, set) => sum + set.reps, 0);
   const actualReps = actualSets.reduce((sum, set) => sum + set.reps, 0);
   const completionPercent = plannedReps > 0 ? (actualReps / plannedReps) * 100 : 0;
-  const allPlanWeightAndReps = actualSets.every((set, index) => {
-    const planned = plannedSets[index];
-    return Boolean(planned && set.weightKg >= planned.weightKg! && set.reps >= planned.reps);
-  }) && actualSets.length >= plannedSets.length;
+  const allPlanWeightAndReps = actualSets.length >= plannedSets.length
+    && plannedSets.every((planned, index) => {
+      const actual = actualSets[index];
+      const targetWeight = planned.weightKg ?? currentWeightKg;
+      return Boolean(actual && actual.weightKg >= targetWeight && actual.reps >= planned.reps);
+    });
   const step = exerciseId.includes('curl') ? 0.5 : 2.5;
   const increase = exerciseId.includes('curl') ? 1 : 2.5;
 
@@ -163,8 +164,8 @@ export function evaluateExerciseLoad(input: {
     status: 'RED',
     nextWeightKg: next,
     correctionText: consecutiveFailures >= 1
-      ? 'Виконано менше 80%: наступну вагу знижено приблизно на 5%. Це друге недовиконання поспіль — скоротити обсяг і розглянути позапланове розвантаження.'
-      : 'Виконано менше 80%: наступну вагу знижено приблизно на 5%.',
+      ? 'Виконано менше 80%: наступну вагу знижено приблизно на 5% та за потреби скоротити один робочий підхід. Це друге недовиконання поспіль — розглянути позапланове розвантаження.'
+      : 'Виконано менше 80%: наступну вагу знижено приблизно на 5%; за потреби скоротити один робочий підхід.',
     consecutiveSuccessDelta: -1,
     completionPercent,
   };

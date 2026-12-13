@@ -28,6 +28,7 @@ const {
   skipWorkout,
   recordExerciseLog,
   updateTrainingMaximumAfterSuccess,
+  updateTrainingMaximumAfterFailure,
   getConsecutiveSuccesses,
   getConsecutiveFailures,
   setAthleteSessionStatus,
@@ -38,8 +39,15 @@ const actualSetsByAthlete = ref<Record<AthleteId, Record<string, ActualSetInput[
   athlete_1: {},
   athlete_2: {},
 });
+const completedExercisesByAthlete = ref<Record<AthleteId, Record<string, boolean>>>({
+  athlete_1: {},
+  athlete_2: {},
+});
 const currentActualSets = computed(() =>
   actualSetsByAthlete.value[selectedAthlete.value],
+);
+const currentCompletedExercises = computed(() =>
+  completedExercisesByAthlete.value[selectedAthlete.value],
 );
 const DRAFT_STORAGE_KEY = 'ironlog_actual_sets_draft_v1';
 const currentPage = ref(window.location.pathname.endsWith('/progress') ? 'progress' : 'workout');
@@ -64,6 +72,9 @@ onMounted(() => {
       && saved.athletes?.athlete_2
     ) {
       actualSetsByAthlete.value = saved.athletes;
+      if (saved.completed?.athlete_1 && saved.completed?.athlete_2) {
+        completedExercisesByAthlete.value = saved.completed;
+      }
     }
   } catch (error) {
     console.warn('Не вдалося завантажити незавершений журнал підходів.', error);
@@ -74,10 +85,11 @@ onUnmounted(() => {
   window.removeEventListener('popstate', handlePopState);
 });
 
-watch(actualSetsByAthlete, (value) => {
+watch([actualSetsByAthlete, completedExercisesByAthlete], ([setsValue, completedValue]) => {
   localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
     sessionId: currentProgram.value.id,
-    athletes: value,
+    athletes: setsValue,
+    completed: completedValue,
   }));
 }, { deep: true });
 
@@ -99,6 +111,18 @@ function handleConfirmFinishDay() {
   finishWorkout();
 }
 
+function toggleExerciseDone(exerciseId: string) {
+  markWorkoutStarted();
+  const athleteCompleted = completedExercisesByAthlete.value[selectedAthlete.value];
+  completedExercisesByAthlete.value = {
+    ...completedExercisesByAthlete.value,
+    [selectedAthlete.value]: {
+      ...athleteCompleted,
+      [exerciseId]: !athleteCompleted[exerciseId],
+    },
+  };
+}
+
 function setActualSet(exerciseId: string, setIndex: number, set: ActualSetInput) {
   markWorkoutStarted();
   const athleteMap = actualSetsByAthlete.value[selectedAthlete.value];
@@ -114,6 +138,9 @@ function setActualSet(exerciseId: string, setIndex: number, set: ActualSetInput)
 }
 
 function recordActualExerciseLogs() {
+  const hasTargetExercises = currentProgram.value.exercises.some(
+    (exercise) => exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl',
+  );
   for (const athleteId of ['athlete_1', 'athlete_2'] as AthleteId[]) {
     const athleteActuals = actualSetsByAthlete.value[athleteId];
     let hasAnyActualSet = false;
@@ -152,23 +179,17 @@ function recordActualExerciseLogs() {
         }, athleteId);
         continue;
       }
+      const sessionType = getPreparationSessionType(currentProgram.value.workoutType);
+      const priorFailures = getConsecutiveFailures(athleteId, exercise.id, sessionType);
       const evaluation = evaluateExerciseLoad({
         athleteId,
         exerciseId: exercise.id,
-        sessionType: getPreparationSessionType(currentProgram.value.workoutType),
+        sessionType,
         plannedSets: finalPlannedSets,
         actualSets,
         currentWeightKg,
-        consecutiveSuccesses: getConsecutiveSuccesses(
-          athleteId,
-          exercise.id,
-          getPreparationSessionType(currentProgram.value.workoutType),
-        ),
-        consecutiveFailures: getConsecutiveFailures(
-          athleteId,
-          exercise.id,
-          getPreparationSessionType(currentProgram.value.workoutType),
-        ),
+        consecutiveSuccesses: getConsecutiveSuccesses(athleteId, exercise.id, sessionType),
+        consecutiveFailures: priorFailures,
         phaseProtected,
       });
       const log: ExerciseAdaptiveLog = {
@@ -176,7 +197,7 @@ function recordActualExerciseLogs() {
         exerciseId: exercise.id,
         sessionId: currentProgram.value.id,
         sequenceNumber: currentProgram.value.sequenceNumber,
-        sessionType: getPreparationSessionType(currentProgram.value.workoutType),
+        sessionType,
         phase: `week_${currentProgram.value.weekNumber}`,
         trainingWeek: currentProgram.value.weekNumber,
         plannedSets: finalPlannedSets,
@@ -194,20 +215,32 @@ function recordActualExerciseLogs() {
         && evaluation.nextWeightKg > currentWeightKg
       ) {
         updateTrainingMaximumAfterSuccess(athleteId, exercise.id);
+      } else if (
+        !phaseProtected
+        && (evaluation.status === 'ORANGE' || evaluation.status === 'RED')
+        && priorFailures >= 1
+      ) {
+        updateTrainingMaximumAfterFailure(athleteId, exercise.id);
       }
     }
-    setAthleteSessionStatus(
-      athleteId,
-      hasAnyActualSet ? 'completed' : 'skipped',
-    );
+    if (hasTargetExercises) {
+      setAthleteSessionStatus(
+        athleteId,
+        hasAnyActualSet ? 'completed' : 'skipped',
+      );
+    } else if (athleteId === 'athlete_1') {
+      setAthleteSessionStatus(athleteId, 'completed');
+    }
   }
   actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
+  completedExercisesByAthlete.value = { athlete_1: {}, athlete_2: {} };
   localStorage.removeItem(DRAFT_STORAGE_KEY);
 }
 
 function handleSkipWorkout() {
   skipWorkout();
   actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
+  completedExercisesByAthlete.value = { athlete_1: {}, athlete_2: {} };
   localStorage.removeItem(DRAFT_STORAGE_KEY);
 }
 
@@ -284,6 +317,8 @@ function handleSkipWorkout() {
                 :prescription="currentProgram.exercisePrescriptions[exercise.id]"
                 :selected-athlete-id="selectedAthlete"
                 :actual-sets="currentActualSets[exercise.id]"
+                :is-completed="Boolean(currentCompletedExercises[exercise.id])"
+                @toggle-completed="toggleExerciseDone(exercise.id)"
                 @update-set="(setIndex, set) => setActualSet(exercise.id, setIndex, set)"
               />
             </div>
