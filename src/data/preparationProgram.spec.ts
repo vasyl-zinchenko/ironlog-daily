@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISE_LIBRARY } from './exercises';
 import { getPreparationWorkout, PREPARATION_PROGRAM } from './preparationProgram';
+import type { TrainingWorkout } from '../types/workout';
 
 type BenchSegmentExpectation = [number, string, number, number][];
 
@@ -121,6 +122,46 @@ describe('20-week competition preparation program', () => {
         athleteLoads: { athlete_1: expected.athlete_1, athlete_2: expected.athlete_2 },
       });
     }
+  });
+
+  it('builds the four distinct training templates and alternates the programmed leg exercise', () => {
+    const strengthDay = getWorkout(1, 'A');
+    const volumeDay = getWorkout(1, 'B');
+    const techniqueDay = getWorkout(1, 'C');
+    const accessoryDay = getWorkout(1, 'D');
+    const exerciseIds = (workout: TrainingWorkout) => workout.exercises.map(({ id }) => id);
+
+    expect(exerciseIds(strengthDay)).toEqual(expect.arrayContaining([
+      'bench_press_paused',
+      'strict_barbell_curl',
+      'chinups_supinated',
+      'french_press',
+      'dead_bug',
+    ]));
+    expect(exerciseIds(volumeDay)).toEqual(expect.arrayContaining([
+      'bench_press_paused',
+      'strict_barbell_curl',
+      'pullups',
+      'leg_press',
+      'side_plank',
+    ]));
+    expect(exerciseIds(techniqueDay)).toEqual(expect.arrayContaining([
+      'incline_dumbbell_press',
+      'hyperextension',
+      'strict_barbell_curl',
+    ]));
+    expect(exerciseIds(accessoryDay)).toEqual(expect.arrayContaining([
+      'light_deadlift',
+      'chest_supported_row',
+      'split_squat',
+      'dead_bug',
+    ]));
+
+    const alternatedLegDay = getPreparationWorkout(2, 'split_squat');
+    expect(exerciseIds(alternatedLegDay)).toContain('split_squat');
+    expect(exerciseIds(alternatedLegDay)).not.toContain('leg_press');
+    expect(alternatedLegDay.exercisePrescriptions.split_squat?.sets).toHaveLength(3);
+    expect(alternatedLegDay.exercisePrescriptions.leg_press).toBeUndefined();
   });
 
   it('keeps the curl progression shared and leaves accessory plan loads unspecified', () => {

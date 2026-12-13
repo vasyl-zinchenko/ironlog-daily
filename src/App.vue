@@ -8,7 +8,6 @@ import ProgressView from './views/ProgressView.vue';
 import FinishDayButton from './components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from './components/workout/FinishDayConfirmationModal.vue';
 import { usePreparationProgram } from './composables/usePreparationProgram';
-import { useExerciseProgress } from './composables/useExerciseProgress';
 import { evaluateExerciseLoad } from './composables/adaptiveLoading';
 import type { ActualSetInput, AthleteId, ExerciseAdaptiveLog } from './types/workout';
 
@@ -26,16 +25,9 @@ const {
   finishWorkout,
   skipWorkout,
   recordExerciseLog,
+  getConsecutiveSuccesses,
   setAthleteSessionStatus,
 } = usePreparationProgram();
-
-const progressSessionId = computed(() =>
-  `${currentProgram.value.id}_${selectedAthlete.value}`,
-);
-const {
-  completedExerciseIds,
-  toggleExercise,
-} = useExerciseProgress(progressSessionId);
 
 const isConfirmModalOpen = ref(false);
 const actualSetsByAthlete = ref<Record<AthleteId, Record<string, ActualSetInput[]>>>({
@@ -62,8 +54,12 @@ onMounted(() => {
   window.addEventListener('popstate', handlePopState);
   try {
     const saved = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? 'null');
-    if (saved?.athlete_1 && saved?.athlete_2) {
-      actualSetsByAthlete.value = saved;
+    if (
+      saved?.sessionId === currentProgram.value.id
+      && saved.athletes?.athlete_1
+      && saved.athletes?.athlete_2
+    ) {
+      actualSetsByAthlete.value = saved.athletes;
     }
   } catch (error) {
     console.warn('Не вдалося завантажити незавершений журнал підходів.', error);
@@ -75,10 +71,12 @@ onUnmounted(() => {
 });
 
 watch(actualSetsByAthlete, (value) => {
-  localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(value));
+  localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+    sessionId: currentProgram.value.id,
+    athletes: value,
+  }));
 }, { deep: true });
 
-const completedExerciseCount = computed(() => completedExerciseIds.value.length);
 const formattedNextProgramNumber = computed(() => {
   return String(nextProgram.value.sequenceNumber).padStart(2, '0');
 });
@@ -98,6 +96,7 @@ function handleConfirmFinishDay() {
 }
 
 function setActualSet(exerciseId: string, setIndex: number, set: ActualSetInput) {
+  markWorkoutStarted();
   const athleteMap = actualSetsByAthlete.value[selectedAthlete.value];
   const exerciseSets = [...(athleteMap[exerciseId] ?? [])];
   exerciseSets[setIndex] = set;
@@ -117,7 +116,12 @@ function recordActualExerciseLogs() {
     for (const exercise of currentProgram.value.exercises) {
       if (exercise.id !== 'bench_press_paused' && exercise.id !== 'strict_barbell_curl') continue;
       const prescription = currentProgram.value.exercisePrescriptions[exercise.id];
-      const actualSets = athleteActuals[exercise.id] ?? [];
+      const actualSets = (athleteActuals[exercise.id] ?? []).filter((set) =>
+        Number.isFinite(set.weightKg)
+        && set.weightKg > 0
+        && Number.isFinite(set.reps)
+        && set.reps > 0,
+      );
       if (actualSets.length === 0) continue;
       hasAnyActualSet = true;
       const finalPlannedSets = (prescription?.sets ?? []).map((set) => ({
@@ -133,6 +137,11 @@ function recordActualExerciseLogs() {
         plannedSets: finalPlannedSets,
         actualSets,
         currentWeightKg,
+        consecutiveSuccesses: getConsecutiveSuccesses(
+          athleteId,
+          exercise.id,
+          evaluationStatusToSessionType(currentProgram.value.workoutType),
+        ),
         phaseProtected,
       });
       const log: ExerciseAdaptiveLog = {
@@ -151,7 +160,11 @@ function recordActualExerciseLogs() {
       };
       recordExerciseLog(log, athleteId);
     }
-    setAthleteSessionStatus(athleteId, hasAnyActualSet ? 'completed' : 'skipped');
+    const completedAuxiliaryDay = athleteId === 'athlete_1' && currentProgram.value.workoutType === 'D';
+    setAthleteSessionStatus(
+      athleteId,
+      hasAnyActualSet || completedAuxiliaryDay ? 'completed' : 'skipped',
+    );
   }
   actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
   localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -171,12 +184,10 @@ function evaluationStatusToSessionType(
 
 function handleSkipWorkout() {
   skipWorkout();
+  actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
+  localStorage.removeItem(DRAFT_STORAGE_KEY);
 }
 
-function toggleExerciseCompletion(exerciseId: string) {
-  markWorkoutStarted();
-  toggleExercise(exerciseId);
-}
 </script>
 
 <template>
@@ -233,27 +244,22 @@ function toggleExerciseCompletion(exerciseId: string) {
                 <span class="section-pre-tag">ПЛАН ВПРАВ</span>
                 <h3 class="section-heading">Вправи тренування</h3>
               </div>
-              <span class="count-pill">
-                {{ completedExerciseCount }} / {{ currentProgram.exercises.length }} виконано
-              </span>
             </div>
 
             <p class="section-user-hint">
-              Планові підходи та рекомендації наведені в картках. Позначайте вправу виконаною одним чекбоксом; відкрийте назву для технічних підказок і фото.
+              Фактичні вагу й повторення записуйте лише для жиму з паузою та суворого підйому на біцепс. Допоміжні вправи наведені без журналу підходів.
             </p>
 
-            <!-- Expandable exercise cards with saved completion status -->
+            <!-- Expandable exercise cards -->
             <div class="exercise-cards-list">
               <WorkoutExerciseCard
                 v-for="(exercise, idx) in currentProgram.exercises"
                 :key="exercise.id"
                 :exercise="exercise"
                 :order-index="idx + 1"
-                :is-completed="completedExerciseIds.includes(exercise.id)"
                 :prescription="currentProgram.exercisePrescriptions[exercise.id]"
                 :selected-athlete-id="selectedAthlete"
                 :actual-sets="currentActualSets[exercise.id]"
-                @toggle-complete="toggleExerciseCompletion(exercise.id)"
                 @update-set="(setIndex, set) => setActualSet(exercise.id, setIndex, set)"
               />
             </div>
@@ -265,10 +271,8 @@ function toggleExerciseCompletion(exerciseId: string) {
           <FinishDayButton
             :is-updating="isTransitioning || isProgramComplete"
             :notification-message="notificationMessage"
-            :completed-count="completedExerciseCount"
-            :total-count="currentProgram.exercises.length"
             :button-label="`ЗАВЕРШИТИ ТРЕНУВАННЯ ${currentProgram.sequenceNumber}`"
-            :hint="currentProgram.isOptional ? 'Необов’язкове тренування: його можна завершити або пропустити.' : `Позначено ${completedExerciseCount} із ${currentProgram.exercises.length} вправ.`"
+            :hint="currentProgram.isOptional ? 'Додаткове тренування — за наявності часу та достатнього відновлення.' : 'Заповніть фактичні підходи цільових вправ або завершіть сесію без записів.'"
             :can-skip="currentProgram.isOptional"
             skip-label="ПРОПУСТИТИ ТРЕНУВАННЯ"
             @finish="openFinishDayModal"
@@ -426,16 +430,6 @@ function toggleExerciseCompletion(exerciseId: string) {
   color: var(--text-strong);
   letter-spacing: -0.01em;
   text-transform: uppercase;
-}
-
-.count-pill {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--accent-text);
-  background: var(--accent-surface);
-  border: 1px solid var(--border-accent);
-  padding: 3px 9px;
-  border-radius: 999px;
 }
 
 .section-user-hint {

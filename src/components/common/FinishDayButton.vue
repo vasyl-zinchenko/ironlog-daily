@@ -4,8 +4,6 @@ import { CheckCircle2, CircleCheck } from 'lucide-vue-next';
 defineProps<{
   isUpdating: boolean;
   notificationMessage: string | null;
-  completedCount: number;
-  totalCount: number;
   buttonLabel?: string;
   hint?: string;
   canSkip?: boolean;
@@ -51,7 +49,7 @@ const emit = defineEmits<{
     </div>
 
     <p class="finish-day-hint">
-      {{ hint ?? `Позначено ${completedCount} із ${totalCount} вправ.` }}
+      {{ hint ?? 'Після завершення відкриється наступне тренування в послідовності.' }}
     </p>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Check, ChevronDown, ChevronUp, Dumbbell } from 'lucide-vue-next';
+import { ChevronDown, ChevronUp, Dumbbell } from 'lucide-vue-next';
 import type { Exercise } from '../../types/exercise';
 import ExercisePhotos from './ExercisePhotos.vue';
 import MuscleMap from './MuscleMap.vue';
@@ -11,14 +11,12 @@ import type { ActualSetInput, AthleteId, ExercisePrescription } from '../../type
 const props = defineProps<{
   exercise: Exercise;
   orderIndex: number;
-  isCompleted: boolean;
   prescription?: ExercisePrescription;
   selectedAthleteId: AthleteId;
   actualSets?: ActualSetInput[];
 }>();
 
 const emit = defineEmits<{
-  (event: 'toggle-complete'): void;
   (event: 'update-set', setIndex: number, set: ActualSetInput): void;
 }>();
 
@@ -70,7 +68,7 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 <template>
   <article
     class="exercise-card"
-    :class="{ 'card-open': isExpanded, 'card-completed': isCompleted }"
+    :class="{ 'card-open': isExpanded }"
   >
     <header class="card-header-bar">
       <button
@@ -102,19 +100,6 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
           <component :is="isExpanded ? ChevronUp : ChevronDown" :size="18" class="toggle-icon" />
         </span>
       </button>
-
-      <label class="completion-toggle" :class="{ 'is-checked': isCompleted }">
-        <input
-          type="checkbox"
-          :checked="isCompleted"
-          :aria-label="`Позначити вправу «${exercise.name}» як виконану`"
-          @change="emit('toggle-complete')"
-        />
-        <span class="completion-checkbox" aria-hidden="true">
-          <Check :size="15" :stroke-width="3" />
-        </span>
-        <span class="completion-label">{{ isCompleted ? 'Виконано' : 'Виконати' }}</span>
-      </label>
     </header>
 
     <div
@@ -216,24 +201,6 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   border-color: #0284C7;
   background: #FFFFFF;
   box-shadow: 0 8px 24px rgba(2, 132, 199, 0.12);
-}
-
-.exercise-card.card-completed {
-  background: var(--completed-surface);
-  border-color: var(--completed-border);
-  box-shadow: inset 4px 0 0 #5D9A6B, 0 4px 14px rgba(41, 98, 54, 0.1);
-}
-
-.card-completed .card-header-bar {
-  background: var(--completed-surface);
-}
-
-.card-completed .card-accordion-body {
-  background: var(--completed-surface-hover);
-}
-
-.card-completed .exercise-name {
-  color: #28643A;
 }
 
 .card-header-bar {
@@ -370,8 +337,7 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   color: #0284C7;
 }
 
-.exercise-summary-button:focus-visible,
-.completion-toggle:focus-within {
+.exercise-summary-button:focus-visible {
   outline: 2px solid #0284C7;
   outline-offset: 3px;
   border-radius: 6px;
@@ -445,52 +411,6 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   color: #0369A1;
 }
 
-.completion-toggle {
-  position: relative;
-  flex-shrink: 0;
-  min-width: 58px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  color: #64748B;
-  cursor: pointer;
-  font-size: 0.62rem;
-  font-weight: 700;
-}
-
-.completion-toggle input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.completion-checkbox {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 2px solid #94A3B8;
-  border-radius: 7px;
-  background: #FFFFFF;
-  color: transparent;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.completion-toggle.is-checked {
-  color: #15803D;
-}
-
-.completion-toggle.is-checked .completion-checkbox {
-  border-color: #287A3C;
-  background: #287A3C;
-  color: #FFFFFF;
-  box-shadow: 0 0 0 3px rgba(40, 122, 60, 0.16);
-}
-
 .times-symb {
   color: #7DD3FC;
   font-size: 0.75rem;
@@ -541,8 +461,7 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .exercise-card,
-  .completion-checkbox {
+  .exercise-card {
     transition: none;
   }
 }
@@ -562,13 +481,6 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
     padding: 4px 6px;
   }
 
-  .completion-toggle {
-    min-width: 48px;
-  }
-
-  .completion-label {
-    font-size: 0.58rem;
-  }
 }
 
 @media (max-width: 620px) {

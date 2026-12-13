@@ -52,9 +52,6 @@
   --border-subtle: #E2E8F0;
   --muscle-neutral-fill: #F0F7FD;
   --muscle-neutral-stroke: #BAE6FD;
-  --completed-surface: #EDF7EF;
-  --completed-surface-hover: #E5F2E8;
-  --completed-border: #8CBF98;
 
   /* Тіні */
   --shadow-sm: 0 2px 8px rgba(2, 132, 199, 0.05);
@@ -160,9 +157,6 @@ button {
   --border-subtle: #2C3A45;
   --muscle-neutral-fill: #27343E;
   --muscle-neutral-stroke: #536977;
-  --completed-surface: #25352F;
-  --completed-surface-hover: #2A3B34;
-  --completed-border: #5D8E6D;
 }
 
 html[data-theme='dark'],
@@ -213,7 +207,6 @@ html[data-theme='dark'] .network-status-pill,
 html[data-theme='dark'] .theme-toggle,
 html[data-theme='dark'] .program-sequence-badge,
 html[data-theme='dark'] .emphasis-strip,
-html[data-theme='dark'] .count-pill,
 html[data-theme='dark'] .order-num,
 html[data-theme='dark'] .sets-reps-pill,
 html[data-theme='dark'] .cue-bullet,
@@ -309,7 +302,6 @@ html[data-theme='dark'] .section-user-hint,
 html[data-theme='dark'] .footer-note,
 html[data-theme='dark'] .weekday,
 html[data-theme='dark'] .muscles-snippet,
-html[data-theme='dark'] .completion-toggle,
 html[data-theme='dark'] .toggle-icon,
 html[data-theme='dark'] .map-legend,
 html[data-theme='dark'] .view-tag,
@@ -345,11 +337,6 @@ html[data-theme='dark'] .total-num,
 html[data-theme='dark'] .muscle-tags,
 html[data-theme='dark'] .footer-brand {
   color: #A7D1E4;
-}
-
-html[data-theme='dark'] .completion-checkbox {
-  background: #1B252E;
-  border-color: #60717D;
 }
 
 html[data-theme='dark'] .alt-equip-badge,
@@ -439,27 +426,3 @@ html[data-theme='dark'] textarea {
   color-scheme: dark;
 }
 
-html[data-theme='dark'] .exercise-card.card-completed,
-html[data-theme='dark'] .exercise-card.card-completed.card-open,
-html[data-theme='dark'] .card-completed .card-header-bar,
-html[data-theme='dark'] .card-completed .card-accordion-body {
-  background: var(--completed-surface);
-  border-color: var(--completed-border);
-}
-
-html[data-theme='dark'] .card-completed .card-accordion-body {
-  background: #202F29;
-}
-
-html[data-theme='dark'] .card-completed .exercise-name,
-html[data-theme='dark'] .card-completed .completion-label,
-html[data-theme='dark'] .card-completed .completion-toggle.is-checked {
-  color: #C5E5CC;
-}
-
-html[data-theme='dark'] .completion-toggle.is-checked .completion-checkbox {
-  background: #447B54;
-  border-color: #7AB588;
-  color: #F0FAF2;
-  box-shadow: 0 0 0 3px rgba(122, 181, 136, 0.18);
-}
