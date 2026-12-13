@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
+  getPreparationSessionType,
   getPreparationWorkout,
   PREPARATION_PROGRAM,
   PREPARATION_PROGRAM_VERSION,
@@ -11,7 +12,7 @@ import type {
   AthleteLoads,
   ExerciseAdaptiveLog,
   PreparationSessionType,
-  PreparationWorkoutType,
+  PrescribedSet,
   TrainingWorkout,
 } from '../types/workout';
 
@@ -33,11 +34,21 @@ interface AthleteProgramProgress {
   currentIndex: number;
   history: Record<string, WorkoutHistoryEntry>;
   exerciseLogs: ExerciseAdaptiveLog[];
+  trainingMaximums: {
+    benchPressKg: number;
+    strictCurlKg: number;
+  };
 }
+
+const INITIAL_TRAINING_MAXIMUMS: Record<AthleteId, AthleteProgramProgress['trainingMaximums']> = {
+  athlete_1: { benchPressKg: 115, strictCurlKg: 35 },
+  athlete_2: { benchPressKg: 85, strictCurlKg: 35 },
+};
 
 interface StoredProgramState {
   programVersion: number;
   selectedAthlete: AthleteId;
+  introVolumeOverridePending?: boolean;
   athletes: Record<AthleteId, AthleteProgramProgress>;
 }
 
@@ -45,13 +56,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function emptyAthleteProgress(): AthleteProgramProgress {
-  return { currentIndex: INITIAL_CURRENT_INDEX, history: {}, exerciseLogs: [] };
+function emptyAthleteProgress(athleteId: AthleteId): AthleteProgramProgress {
+  return {
+    currentIndex: INITIAL_CURRENT_INDEX,
+    history: {},
+    exerciseLogs: [],
+    trainingMaximums: { ...INITIAL_TRAINING_MAXIMUMS[athleteId] },
+  };
 }
 
-function normalizeAthleteProgress(value: unknown): AthleteProgramProgress {
+function normalizeAthleteProgress(value: unknown, athleteId: AthleteId): AthleteProgramProgress {
   if (!isRecord(value)) {
-    return emptyAthleteProgress();
+    return emptyAthleteProgress(athleteId);
   }
 
   const index = typeof value.currentIndex === 'number' && Number.isFinite(value.currentIndex)
@@ -96,21 +112,19 @@ function normalizeAthleteProgress(value: unknown): AthleteProgramProgress {
         && Array.isArray(entry.plannedSets),
       )
     : [];
-  return { currentIndex: index, history, exerciseLogs };
+  const rawMaximums = isRecord(value.trainingMaximums) ? value.trainingMaximums : {};
+  const trainingMaximums = { ...INITIAL_TRAINING_MAXIMUMS[athleteId] };
+  if (typeof rawMaximums.benchPressKg === 'number' && Number.isFinite(rawMaximums.benchPressKg) && rawMaximums.benchPressKg > 0) {
+    trainingMaximums.benchPressKg = rawMaximums.benchPressKg;
+  }
+  if (typeof rawMaximums.strictCurlKg === 'number' && Number.isFinite(rawMaximums.strictCurlKg) && rawMaximums.strictCurlKg > 0) {
+    trainingMaximums.strictCurlKg = rawMaximums.strictCurlKg;
+  }
+  return { currentIndex: index, history, exerciseLogs, trainingMaximums };
 }
 
 function isAthleteId(value: unknown): value is AthleteId {
   return value === 'athlete_1' || value === 'athlete_2';
-}
-
-function sessionTypeFor(workoutType: PreparationWorkoutType): PreparationSessionType {
-  return workoutType === 'A'
-    ? 'strength'
-    : workoutType === 'B'
-      ? 'volume'
-      : workoutType === 'C'
-        ? 'technique'
-        : 'competition';
 }
 
 function legExerciseForWorkout(workout: TrainingWorkout): LegExerciseId | undefined {
@@ -118,6 +132,42 @@ function legExerciseForWorkout(workout: TrainingWorkout): LegExerciseId | undefi
     exercise.id === 'leg_press' || exercise.id === 'split_squat',
   )?.id;
   return exerciseId === 'leg_press' || exerciseId === 'split_squat' ? exerciseId : undefined;
+}
+
+function completedFirstWorkout(progress: AthleteProgramProgress): boolean {
+  const firstWorkoutIds = [
+    'training_v7_01',
+    'training_v6_01',
+    'training_v5_01',
+    'training_01',
+  ];
+  return firstWorkoutIds.some((sessionId) =>
+    progress.history[sessionId]?.status === 'completed'
+    || progress.exerciseLogs.some((log) =>
+      log.sessionId === sessionId
+      && (log.exerciseId === 'bench_press_paused' || log.exerciseId === 'strict_barbell_curl')
+      && log.actualSets.length > 0,
+    ),
+  );
+}
+
+function correctFirstWorkoutSelectionError(progress: AthleteProgramProgress) {
+  for (const log of progress.exerciseLogs) {
+    if (
+      (
+        log.sessionId === 'training_v6_01'
+        || log.sessionId === 'training_v7_01'
+        || log.sessionId === 'training_v5_01'
+        || log.sessionId === 'training_01'
+      )
+      && log.exerciseId === 'bench_press_paused'
+      && log.actualSets.some((set) => set.weightKg === 65)
+    ) {
+      log.status = 'NEEDS_REVIEW';
+      log.correctionText = 'Фактичні 65 кг збережено; помилка вибору ваги не вважається невиконанням плану.';
+      delete log.nextWeightKg;
+    }
+  }
 }
 
 function getRecordedWeight(
@@ -157,9 +207,10 @@ function getRecordedWeight(
 
 export function usePreparationProgram() {
   const selectedAthlete = ref<AthleteId>('athlete_1');
+  const introVolumeOverridePending = ref(false);
   const athleteProgress = ref<Record<AthleteId, AthleteProgramProgress>>({
-    athlete_1: emptyAthleteProgress(),
-    athlete_2: emptyAthleteProgress(),
+    athlete_1: emptyAthleteProgress('athlete_1'),
+    athlete_2: emptyAthleteProgress('athlete_2'),
   });
   const notificationMessage = ref<string | null>(null);
   const isTransitioning = ref(false);
@@ -177,19 +228,11 @@ export function usePreparationProgram() {
     },
   });
   function getNextLegExerciseId(): LegExerciseId {
-    let lastLegExerciseId: LegExerciseId | undefined;
-    const mainAthleteHistory = athleteProgress.value.athlete_1.history;
-    for (let index = 0; index < currentIndex.value; index += 1) {
-      const workout = PREPARATION_PROGRAM[index];
-      if (!workout || (workout.workoutType !== 'B' && workout.workoutType !== 'D')) {
-        continue;
-      }
-      const history = mainAthleteHistory[workout.id];
-      if (history?.status === 'completed') {
-        lastLegExerciseId = history.legExerciseId
-          ?? legExerciseForWorkout(workout);
-      }
-    }
+    const completedLegSessions = Object.values(athleteProgress.value)
+      .flatMap((progress) => Object.values(progress.history))
+      .filter((entry) => entry.status === 'completed' && entry.legExerciseId && entry.completedAt)
+      .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
+    const lastLegExerciseId = completedLegSessions.at(-1)?.legExerciseId;
     return lastLegExerciseId === 'leg_press' ? 'split_squat' : 'leg_press';
   }
 
@@ -199,41 +242,63 @@ export function usePreparationProgram() {
     exerciseId: string,
   ): ExerciseAdaptiveLog | undefined {
     const logs = athleteProgress.value[athleteId].exerciseLogs;
-    const sessionType = sessionTypeFor(workout.workoutType);
-    const isNewProgramLog = (log: ExerciseAdaptiveLog) =>
-      log.sessionId.startsWith(`training_v${PREPARATION_PROGRAM_VERSION}_`)
+    const sessionType = getPreparationSessionType(workout.workoutType);
+    const isAnalogousLog = (log: ExerciseAdaptiveLog) =>
+      !log.isControlTest
+      && log.status !== 'NEEDS_REVIEW'
       && log.sessionType === sessionType
       && log.exerciseId === exerciseId;
-    const analogousLogs = logs.filter(isNewProgramLog);
+    const analogousLogs = logs.filter((log) =>
+      isAnalogousLog(log) && log.sessionId.startsWith(`training_v${PREPARATION_PROGRAM_VERSION}_`),
+    );
     if (analogousLogs.length > 0) {
       return analogousLogs.reduce((latest, log) =>
         log.createdAt > latest.createdAt ? log : latest,
       );
     }
-    if (workout.sequenceNumber === 1) {
-      return logs
-        .filter((log) => log.sessionId === LEGACY_DAY_FIVE_SESSION_ID && log.exerciseId === exerciseId)
-        .reduce<ExerciseAdaptiveLog | undefined>((latest, log) =>
-          !latest || log.createdAt > latest.createdAt ? log : latest,
-        undefined);
+    const previousProgramLogs = logs.filter((log) =>
+      isAnalogousLog(log)
+      && (/^training_v\d+_/.test(log.sessionId) || log.sessionId === LEGACY_DAY_FIVE_SESSION_ID),
+    );
+    if (previousProgramLogs.length > 0) {
+      return previousProgramLogs.reduce((latest, log) =>
+        log.createdAt > latest.createdAt ? log : latest,
+      );
     }
     return undefined;
   }
 
   function applyRecordedWeights(workout: TrainingWorkout): TrainingWorkout {
     const exercisePrescriptions = { ...workout.exercisePrescriptions };
+    const isIntroVolumeSession = introVolumeOverridePending.value && workout.workoutType === '3';
     for (const exerciseId of ['bench_press_paused', 'strict_barbell_curl']) {
       const prescription = exercisePrescriptions[exerciseId];
-      if (!prescription) {
+      if (!prescription || prescription.isControlTest) {
         continue;
       }
-      const sets = prescription.sets.map((set) => {
+      const sourceSets = prescription.sets;
+      const setsToAdjust = isIntroVolumeSession && exerciseId === 'bench_press_paused'
+        ? Array.from({ length: 4 }, (_, index) =>
+            sourceSets[Math.min(index, sourceSets.length - 1)],
+          ).filter((set): set is PrescribedSet => Boolean(set))
+        : sourceSets;
+      const sets = setsToAdjust.map((set) => {
         let athleteLoads: AthleteLoads | undefined = set.athleteLoads ?? (
           set.sharedLoadKg === undefined
             ? undefined
             : { athlete_1: set.sharedLoadKg, athlete_2: set.sharedLoadKg }
         );
         for (const athleteId of ['athlete_1', 'athlete_2'] as const) {
+          if (
+            exerciseId === 'bench_press_paused'
+            && athleteId === 'athlete_1'
+            && (
+              isIntroVolumeSession
+              || (workout.workoutType === '1' && set.reps === '1')
+            )
+          ) {
+            continue;
+          }
           const previousLog = getLatestAnalogousLog(workout, athleteId, exerciseId);
           const nextWeight = previousLog
             ? getRecordedWeight(previousLog, previousLog.sessionId === LEGACY_DAY_FIVE_SESSION_ID)
@@ -246,21 +311,99 @@ export function usePreparationProgram() {
             [athleteId]: nextWeight,
           };
         }
-        return athleteLoads ? { ...set, athleteLoads, sharedLoadKg: undefined } : set;
+        const athleteReps = isIntroVolumeSession && exerciseId === 'bench_press_paused'
+          ? { ...set.athleteReps, athlete_1: '6' }
+          : set.athleteReps;
+        const correctedLoads = isIntroVolumeSession && exerciseId === 'bench_press_paused'
+          ? { ...(athleteLoads ?? { athlete_1: 80, athlete_2: 45 }), athlete_1: 80 }
+          : athleteLoads;
+        return {
+          ...set,
+          ...(correctedLoads ? { athleteLoads: correctedLoads } : {}),
+          ...(athleteReps ? { athleteReps } : {}),
+          sharedLoadKg: undefined,
+        };
+      });
+      exercisePrescriptions[exerciseId] = {
+        ...prescription,
+        sets,
+        ...(isIntroVolumeSession && exerciseId === 'bench_press_paused'
+          ? {
+              athleteNotes: {
+                ...prescription.athleteNotes,
+                athlete_1: 'Василю: 80 кг на 4×6. За нестабільної розминки знизити до 75 кг; за болю припинити вправу.',
+              },
+            }
+          : {}),
+      };
+    }
+    return { ...workout, exercisePrescriptions };
+  }
+
+  function applyInclineWeights(workout: TrainingWorkout): TrainingWorkout {
+    const exercisePrescriptions = { ...workout.exercisePrescriptions };
+    const inclineIds = ['incline_barbell_press_20_30', 'incline_dumbbell_press_20_30'];
+    for (const exerciseId of inclineIds) {
+      const prescription = exercisePrescriptions[exerciseId];
+      if (!prescription) continue;
+      const isBarbell = exerciseId === 'incline_barbell_press_20_30';
+      const sets = prescription.sets.map((set) => {
+        const getLoad = (athleteId: AthleteId) => {
+          const tm = athleteProgress.value[athleteId].trainingMaximums.benchPressKg;
+          return isBarbell
+            ? Math.floor((tm * 0.55) / 5) * 5
+            : Math.round((tm * 0.175) / 2.5) * 2.5;
+        };
+        const athleteLoads: AthleteLoads = {
+          athlete_1: getLoad('athlete_1'),
+          athlete_2: getLoad('athlete_2'),
+        };
+        return { ...set, athleteLoads, sharedLoadKg: undefined };
       });
       exercisePrescriptions[exerciseId] = { ...prescription, sets };
     }
     return { ...workout, exercisePrescriptions };
   }
 
-  const currentProgram = computed(() =>
+  const currentProgram = computed(() => applyInclineWeights(
     applyRecordedWeights(getPreparationWorkout(currentIndex.value + 1, getNextLegExerciseId())),
-  );
+  ));
   const nextProgram = computed(
-    () => PREPARATION_PROGRAM[currentIndex.value + 1] ?? currentProgram.value,
+    () => applyInclineWeights(
+      applyRecordedWeights(
+        getPreparationWorkout(
+          Math.min(currentIndex.value + 2, PREPARATION_PROGRAM.length),
+          getNextLegExerciseId(),
+        ),
+      ),
+    ),
   );
   const formattedProgramNumber = computed(() => String(currentProgram.value.sequenceNumber).padStart(2, '0'));
   const todayDateInfo = computed(() => formatUkrainianDate(new Date()));
+  const restRecommendation = computed(() => {
+    const days = [...new Set(
+      Object.values(athleteProgress.value.athlete_1.history)
+        .filter((entry) => entry.status === 'completed' && entry.completedAt)
+        .map((entry) => entry.completedAt!.slice(0, 10)),
+    )].sort((a, b) => b.localeCompare(a));
+    if (days.length < 2) return null;
+
+    let streak = 1;
+    for (let index = 1; index < days.length; index += 1) {
+      const currentDay = Date.parse(`${days[index - 1]}T00:00:00Z`);
+      const previousDay = Date.parse(`${days[index]}T00:00:00Z`);
+      if (currentDay - previousDay !== 86_400_000) break;
+      streak += 1;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const lastTrainingDay = Date.parse(`${days[0]}T00:00:00Z`);
+    const todayTime = Date.parse(`${today}T00:00:00Z`);
+    const daysSinceTraining = (todayTime - lastTrainingDay) / 86_400_000;
+    return streak >= 2 && daysSinceTraining <= 1
+      ? `Зафіксовано ${streak} тренувальні дні поспіль. Рекомендується день відпочинку; він не змінює чергу тренувань.`
+      : null;
+  });
   const exerciseLogs = computed(() =>
     athleteProgress.value[selectedAthlete.value].exerciseLogs,
   );
@@ -272,9 +415,11 @@ export function usePreparationProgram() {
     const athleteLogs = athleteProgress.value[athleteId].exerciseLogs;
     const logs = athleteLogs
       .filter((log) =>
-        log.exerciseId === exerciseId
+        !log.isControlTest
+        && log.status !== 'NEEDS_REVIEW'
+        && log.exerciseId === exerciseId
         && log.sessionType === sessionType
-        && log.sessionId.startsWith(`training_v${PREPARATION_PROGRAM_VERSION}_`),
+        && (/^training_v\d+_/.test(log.sessionId) || log.sessionId === LEGACY_DAY_FIVE_SESSION_ID),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     if (logs.length === 0) {
@@ -294,13 +439,34 @@ export function usePreparationProgram() {
     }
     return successes;
   }
+  function getConsecutiveFailures(
+    athleteId: AthleteId,
+    exerciseId: string,
+    sessionType: PreparationSessionType,
+  ) {
+    const logs = athleteProgress.value[athleteId].exerciseLogs
+      .filter((log) =>
+        !log.isControlTest
+        && log.status !== 'NEEDS_REVIEW'
+        && log.exerciseId === exerciseId
+        && log.sessionType === sessionType
+        && (/^training_v\d+_/.test(log.sessionId) || log.sessionId === LEGACY_DAY_FIVE_SESSION_ID),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    let failures = 0;
+    for (const log of logs) {
+      if (log.status === 'GREEN') break;
+      failures += 1;
+    }
+    return failures;
+  }
   const currentStatus = computed<WorkoutHistoryStatus | 'pending'>(() => {
     return athleteProgress.value[selectedAthlete.value].history[currentProgram.value.id]?.status ?? 'pending';
   });
   const isProgramComplete = computed(() => {
     return (
       currentIndex.value === PREPARATION_PROGRAM.length - 1 &&
-      currentStatus.value === 'completed'
+      (currentStatus.value === 'completed' || currentStatus.value === 'skipped')
     );
   });
 
@@ -316,12 +482,23 @@ export function usePreparationProgram() {
         }
         selectedAthlete.value = parsed.selectedAthlete;
         athleteProgress.value = {
-          athlete_1: normalizeAthleteProgress(parsed.athletes.athlete_1),
-          athlete_2: normalizeAthleteProgress(parsed.athletes.athlete_2),
+          athlete_1: normalizeAthleteProgress(parsed.athletes.athlete_1, 'athlete_1'),
+          athlete_2: normalizeAthleteProgress(parsed.athletes.athlete_2, 'athlete_2'),
         };
         if (parsed.programVersion !== PREPARATION_PROGRAM_VERSION) {
-          athleteProgress.value.athlete_1.currentIndex = INITIAL_CURRENT_INDEX;
-          athleteProgress.value.athlete_2.currentIndex = INITIAL_CURRENT_INDEX;
+          correctFirstWorkoutSelectionError(athleteProgress.value.athlete_1);
+          const previousIndex = Math.max(
+            athleteProgress.value.athlete_1.currentIndex,
+            athleteProgress.value.athlete_2.currentIndex,
+          );
+          const migratedIndex = previousIndex === 0 && completedFirstWorkout(athleteProgress.value.athlete_1)
+            ? 1
+            : previousIndex;
+          athleteProgress.value.athlete_1.currentIndex = migratedIndex;
+          athleteProgress.value.athlete_2.currentIndex = migratedIndex;
+          introVolumeOverridePending.value = true;
+        } else {
+          introVolumeOverridePending.value = parsed.introVolumeOverridePending === true;
         }
         athleteProgress.value.athlete_1.currentIndex =
           athleteProgress.value[selectedAthlete.value].currentIndex;
@@ -347,6 +524,7 @@ export function usePreparationProgram() {
       const state: StoredProgramState = {
         programVersion: PREPARATION_PROGRAM_VERSION,
         selectedAthlete: selectedAthlete.value,
+        introVolumeOverridePending: introVolumeOverridePending.value,
         athletes: athleteProgress.value,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -368,6 +546,23 @@ export function usePreparationProgram() {
   function recordExerciseLog(log: ExerciseAdaptiveLog, athleteId: AthleteId = selectedAthlete.value) {
     const progress = athleteProgress.value[athleteId];
     progress.exerciseLogs.push(log);
+    if (
+      athleteId === 'athlete_1'
+      && log.exerciseId === 'bench_press_paused'
+      && currentProgram.value.workoutType === '3'
+      && introVolumeOverridePending.value
+    ) {
+      introVolumeOverridePending.value = false;
+    }
+  }
+
+  function updateTrainingMaximumAfterSuccess(athleteId: AthleteId, exerciseId: string) {
+    const maximums = athleteProgress.value[athleteId].trainingMaximums;
+    if (exerciseId === 'bench_press_paused') {
+      maximums.benchPressKg = Math.round((maximums.benchPressKg + 2.5) * 10) / 10;
+    } else if (exerciseId === 'strict_barbell_curl') {
+      maximums.strictCurlKg = Math.round((maximums.strictCurlKg + 0.5) * 10) / 10;
+    }
   }
 
   function setAthleteSessionStatus(
@@ -432,13 +627,15 @@ export function usePreparationProgram() {
     }
 
     if (currentIndex.value === PREPARATION_PROGRAM.length - 1) {
-      saveCurrentStatus('completed');
+      if (currentStatus.value === 'pending' || currentStatus.value === 'started') {
+        saveCurrentStatus('skipped');
+      }
       showNotification('Змагання завершено — 20-тижневу програму пройдено.');
       return;
     }
 
     if (currentStatus.value === 'pending' || currentStatus.value === 'started') {
-      saveCurrentStatus('completed');
+      saveCurrentStatus('skipped');
     }
 
     const finishedNumber = currentProgram.value.sequenceNumber;
@@ -458,7 +655,7 @@ export function usePreparationProgram() {
     showNotification(`Тренування ${String(skippedNumber).padStart(2, '0')} пропущено — відкрите наступне.`);
   }
 
-  watch([selectedAthlete, athleteProgress], saveState, { deep: true, flush: 'sync' });
+  watch([selectedAthlete, athleteProgress, introVolumeOverridePending], saveState, { deep: true, flush: 'sync' });
 
   onMounted(loadState);
   onUnmounted(() => {
@@ -478,13 +675,16 @@ export function usePreparationProgram() {
     formattedProgramNumber,
     totalProgramsCount: PREPARATION_PROGRAM.length,
     todayDateInfo,
+    restRecommendation,
     notificationMessage,
     isTransitioning,
     currentStatus,
     isProgramComplete,
     exerciseLogs,
     getConsecutiveSuccesses,
+    getConsecutiveFailures,
     recordExerciseLog,
+    updateTrainingMaximumAfterSuccess,
     setAthleteSessionStatus,
     markWorkoutStarted,
     finishWorkout,

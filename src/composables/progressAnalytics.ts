@@ -11,6 +11,19 @@ export interface SessionPoint {
   volume: number;
 }
 
+export interface SessionVolumePoint {
+  date: string;
+  weightKg: number;
+  reps: number;
+  volume: number;
+}
+
+export interface SingleSetPoint {
+  date: string;
+  weightKg: number;
+  reps: 1;
+}
+
 export function calculateE1RM(weightKg: number, reps: number): number {
   return weightKg * (1 + reps / 30);
 }
@@ -54,6 +67,34 @@ export function getSessionAnalytics(
   return points.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export function getSessionVolumeAnalytics(
+  logs: ExerciseAdaptiveLog[],
+  exerciseId: ProgressExerciseId,
+): SessionVolumePoint[] {
+  const grouped = new Map<string, ExerciseAdaptiveLog[]>();
+  for (const log of logs) {
+    if (log.exerciseId !== exerciseId) continue;
+    grouped.set(log.sessionId, [...(grouped.get(log.sessionId) ?? []), log]);
+  }
+
+  const points: SessionVolumePoint[] = [];
+  for (const [sessionId, sessionLogs] of grouped) {
+    const sets = sessionLogs.flatMap((log) => log.actualSets)
+      .filter((set) => Number.isFinite(set.weightKg) && set.weightKg > 0 && set.reps > 0);
+    if (sets.length === 0) continue;
+    const representativeSet = sets.reduce((best, set) =>
+      set.weightKg * set.reps > best.weightKg * best.reps ? set : best,
+    );
+    points.push({
+      date: sessionLogs[0]?.createdAt.slice(0, 10) ?? sessionId,
+      weightKg: representativeSet.weightKg,
+      reps: representativeSet.reps,
+      volume: sets.reduce((sum, set) => sum + set.weightKg * set.reps, 0),
+    });
+  }
+  return points.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function getProgressIndex(points: SessionPoint[]): number | null {
   if (points.length < 2) return null;
   const baseline = points.slice(0, 2).reduce((sum, point) => sum + point.e1rm, 0) / 2;
@@ -62,8 +103,23 @@ export function getProgressIndex(points: SessionPoint[]): number | null {
   return (current / baseline) * 100;
 }
 
-export function getBestSingle(points: SessionPoint[]): SessionPoint | null {
-  const singles = points.filter((point) => point.reps === 1);
-  if (singles.length === 0) return null;
-  return singles.reduce((best, point) => point.weightKg > best.weightKg ? point : best);
+export function getBestSingle(
+  logs: ExerciseAdaptiveLog[],
+  exerciseId: ProgressExerciseId,
+): SingleSetPoint | null {
+  let best: SingleSetPoint | null = null;
+  for (const log of logs) {
+    if (log.exerciseId !== exerciseId) continue;
+    for (const set of log.actualSets) {
+      if (set.reps !== 1 || !Number.isFinite(set.weightKg) || set.weightKg <= 0) continue;
+      if (!best || set.weightKg > best.weightKg) {
+        best = {
+          date: log.createdAt.slice(0, 10),
+          weightKg: set.weightKg,
+          reps: 1,
+        };
+      }
+    }
+  }
+  return best;
 }

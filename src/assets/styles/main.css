@@ -50,6 +50,13 @@
   --accent-surface: #E0F2FE;
   --border-accent: #BAE6FD;
   --border-subtle: #E2E8F0;
+  --input-surface: #FFFFFF;
+  --input-text: #0F172A;
+  --input-border: #BAE6FD;
+  --button-active-surface: #0284C7;
+  --button-active-text: #FFFFFF;
+  --button-active-border: #0284C7;
+  --success: #21865A;
   --muscle-neutral-fill: #F0F7FD;
   --muscle-neutral-stroke: #BAE6FD;
 
@@ -155,6 +162,13 @@ button {
   --accent-surface: #243440;
   --border-accent: #3A5261;
   --border-subtle: #2C3A45;
+  --input-surface: #10171E;
+  --input-text: #F1F5F9;
+  --input-border: #536977;
+  --button-active-surface: #31566B;
+  --button-active-text: #F1F7FA;
+  --button-active-border: #5B91A9;
+  --success: #62C58E;
   --muscle-neutral-fill: #27343E;
   --muscle-neutral-stroke: #536977;
 }
@@ -276,10 +290,6 @@ html[data-theme='dark'] .exercise-card.card-open,
 html[data-theme='dark'] .card-open .toggle-icon {
   border-color: #62899F;
   color: #A7D1E4;
-}
-
-html[data-theme='dark'] .exercise-card.card-completed {
-  border-color: #426A58;
 }
 
 html[data-theme='dark'] .card-header-bar,
@@ -414,6 +424,51 @@ html[data-theme='dark'] .modal-num {
   color: #CCD5DC;
 }
 
+html[data-theme='dark'] .preview-num {
+  color: #CCD5DC;
+}
+
+html[data-theme='dark'] .preview-num.next-num {
+  color: #A7D1E4;
+}
+
+html[data-theme='dark'] .equipment-meta-strip {
+  color: #C1CCD5;
+}
+
+html[data-theme='dark'] .finish-day-toast {
+  color: var(--text-primary);
+  border-color: var(--border-accent);
+}
+
+html[data-theme='dark'] .toast-icon,
+html[data-theme='dark'] .map-badge,
+html[data-theme='dark'] .brand-tag,
+html[data-theme='dark'] .date-icon,
+html[data-theme='dark'] .plate-spec,
+html[data-theme='dark'] .hero-pre-title,
+html[data-theme='dark'] .emphasis-icon,
+html[data-theme='dark'] .telemetry-icon,
+html[data-theme='dark'] .alt-icon,
+html[data-theme='dark'] .box-icon,
+html[data-theme='dark'] .blue-icon,
+html[data-theme='dark'] .sky-icon,
+html[data-theme='dark'] .focus-icon,
+html[data-theme='dark'] .mistake-cross,
+html[data-theme='dark'] .strip-icon,
+html[data-theme='dark'] .shield-icon,
+html[data-theme='dark'] .check-icon {
+  color: #A7D1E4;
+}
+
+html[data-theme='dark'] .btn-cancel:hover {
+  color: #E7EDF2;
+}
+
+html[data-theme='dark'] .dismiss-btn:hover {
+  color: #A7D1E4;
+}
+
 html[data-theme='dark'] .modal-close-btn:hover {
   background: #2B3A45;
   color: #E7EDF2;
@@ -424,5 +479,11 @@ html[data-theme='dark'] button,
 html[data-theme='dark'] select,
 html[data-theme='dark'] textarea {
   color-scheme: dark;
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 

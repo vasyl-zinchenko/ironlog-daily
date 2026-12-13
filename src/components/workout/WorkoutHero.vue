@@ -253,9 +253,9 @@ defineProps<{
 .variation-tip {
   margin: 10px 0 0;
   padding-top: 8px;
-  border-top: 1px dashed #BAE6FD;
+  border-top: 1px dashed var(--border-accent);
   font-size: 0.78rem;
-  color: #475569;
+  color: var(--text-secondary);
   line-height: 1.4;
 }
 

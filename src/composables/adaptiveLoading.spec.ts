@@ -59,13 +59,23 @@ describe('adaptive loading v2', () => {
     expect(result.nextWeightKg).toBe(95);
   });
 
-  it('keeps weight and creates no result for missing actual data', () => {
+  it('does not count missing actual data as a result or failure', () => {
     const result = evaluateExerciseLoad({
       athleteId: 'athlete_2', exerciseId: 'strict_barbell_curl', sessionType: 'volume',
       plannedSets: planned(8, 3, 20), actualSets: [], currentWeightKg: 20,
     });
-    expect(result.status).toBe('YELLOW');
+    expect(result.status).toBe('NEEDS_REVIEW');
     expect(result.completionPercent).toBe(0);
+  });
+
+  it('suggests a deload after a second consecutive missed analogous session', () => {
+    const result = evaluateExerciseLoad({
+      athleteId: 'athlete_1', exerciseId: 'bench_press_paused', sessionType: 'strength',
+      plannedSets: planned(6, 4), actualSets: actual(4, 4), currentWeightKg: 100,
+      consecutiveFailures: 1,
+    });
+    expect(result.status).toBe('RED');
+    expect(result.correctionText).toContain('друге недовиконання поспіль');
   });
 
   it('protects deload and taper from increase', () => {

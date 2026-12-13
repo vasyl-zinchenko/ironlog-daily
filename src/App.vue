@@ -9,6 +9,7 @@ import FinishDayButton from './components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from './components/workout/FinishDayConfirmationModal.vue';
 import { usePreparationProgram } from './composables/usePreparationProgram';
 import { evaluateExerciseLoad } from './composables/adaptiveLoading';
+import { getPreparationSessionType } from './data/preparationProgram';
 import type { ActualSetInput, AthleteId, ExerciseAdaptiveLog } from './types/workout';
 
 const {
@@ -18,6 +19,7 @@ const {
   formattedProgramNumber,
   totalProgramsCount,
   todayDateInfo,
+  restRecommendation,
   notificationMessage,
   isTransitioning,
   isProgramComplete,
@@ -25,7 +27,9 @@ const {
   finishWorkout,
   skipWorkout,
   recordExerciseLog,
+  updateTrainingMaximumAfterSuccess,
   getConsecutiveSuccesses,
+  getConsecutiveFailures,
   setAthleteSessionStatus,
 } = usePreparationProgram();
 
@@ -126,21 +130,44 @@ function recordActualExerciseLogs() {
       hasAnyActualSet = true;
       const finalPlannedSets = (prescription?.sets ?? []).map((set) => ({
         weightKg: set.athleteLoads?.[athleteId] ?? set.sharedLoadKg,
-        reps: Number(String(set.reps).match(/\d+/)?.[0] ?? 0),
+        reps: Number(String(set.athleteReps?.[athleteId] ?? set.reps).match(/\d+/)?.[0] ?? 0),
       }));
       const currentWeightKg = finalPlannedSets.find((set) => set.weightKg !== undefined)?.weightKg ?? 0;
       const phaseProtected = [4, 8, 12, 16, 17, 18, 19, 20].includes(currentProgram.value.weekNumber);
+      if (prescription?.isControlTest) {
+        recordExerciseLog({
+          athleteId,
+          exerciseId: exercise.id,
+          sessionId: currentProgram.value.id,
+          sequenceNumber: currentProgram.value.sequenceNumber,
+          sessionType: getPreparationSessionType(currentProgram.value.workoutType),
+          phase: `week_${currentProgram.value.weekNumber}`,
+          trainingWeek: currentProgram.value.weekNumber,
+          plannedSets: finalPlannedSets,
+          actualSets,
+          status: 'NEEDS_REVIEW',
+          isControlTest: true,
+          correctionText: 'Контрольна точка з трьох чистих повторень; не використовується для автоматичної зміни робочої ваги або TM.',
+          createdAt: new Date().toISOString(),
+        }, athleteId);
+        continue;
+      }
       const evaluation = evaluateExerciseLoad({
         athleteId,
         exerciseId: exercise.id,
-        sessionType: evaluationStatusToSessionType(currentProgram.value.workoutType),
+        sessionType: getPreparationSessionType(currentProgram.value.workoutType),
         plannedSets: finalPlannedSets,
         actualSets,
         currentWeightKg,
         consecutiveSuccesses: getConsecutiveSuccesses(
           athleteId,
           exercise.id,
-          evaluationStatusToSessionType(currentProgram.value.workoutType),
+          getPreparationSessionType(currentProgram.value.workoutType),
+        ),
+        consecutiveFailures: getConsecutiveFailures(
+          athleteId,
+          exercise.id,
+          getPreparationSessionType(currentProgram.value.workoutType),
         ),
         phaseProtected,
       });
@@ -148,7 +175,8 @@ function recordActualExerciseLogs() {
         athleteId,
         exerciseId: exercise.id,
         sessionId: currentProgram.value.id,
-        sessionType: evaluationStatusToSessionType(currentProgram.value.workoutType),
+        sequenceNumber: currentProgram.value.sequenceNumber,
+        sessionType: getPreparationSessionType(currentProgram.value.workoutType),
         phase: `week_${currentProgram.value.weekNumber}`,
         trainingWeek: currentProgram.value.weekNumber,
         plannedSets: finalPlannedSets,
@@ -159,27 +187,22 @@ function recordActualExerciseLogs() {
         createdAt: new Date().toISOString(),
       };
       recordExerciseLog(log, athleteId);
+      if (
+        evaluation.status === 'GREEN'
+        && !phaseProtected
+        && evaluation.nextWeightKg !== undefined
+        && evaluation.nextWeightKg > currentWeightKg
+      ) {
+        updateTrainingMaximumAfterSuccess(athleteId, exercise.id);
+      }
     }
-    const completedAuxiliaryDay = athleteId === 'athlete_1' && currentProgram.value.workoutType === 'D';
     setAthleteSessionStatus(
       athleteId,
-      hasAnyActualSet || completedAuxiliaryDay ? 'completed' : 'skipped',
+      hasAnyActualSet ? 'completed' : 'skipped',
     );
   }
   actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
   localStorage.removeItem(DRAFT_STORAGE_KEY);
-}
-
-function evaluationStatusToSessionType(
-  workoutType: 'A' | 'B' | 'C' | 'D',
-) {
-  return workoutType === 'A'
-    ? 'strength'
-    : workoutType === 'B'
-      ? 'volume'
-      : workoutType === 'C'
-        ? 'technique'
-        : 'competition';
 }
 
 function handleSkipWorkout() {
@@ -229,6 +252,7 @@ function handleSkipWorkout() {
             </div>
             <p class="athlete-load-hint">Показано та зберігається фактичне виконання для вибраного спортсмена.</p>
           </section>
+          <p v-if="restRecommendation" class="rest-recommendation">{{ restRecommendation }}</p>
 
           <!-- 2. Master Workout Editorial Hero Card -->
           <WorkoutHero
@@ -247,7 +271,7 @@ function handleSkipWorkout() {
             </div>
 
             <p class="section-user-hint">
-              Фактичні вагу й повторення записуйте лише для жиму з паузою та суворого підйому на біцепс. Допоміжні вправи наведені без журналу підходів.
+              Фактичні вагу й повторення записуйте лише для жиму з паузою та суворого підйому на біцепс; для допоміжних вправ показано тільки план.
             </p>
 
             <!-- Expandable exercise cards -->
@@ -286,7 +310,7 @@ function handleSkipWorkout() {
         <div class="footer-plate">
           <span class="footer-brand">IRONLOG DAILY</span>
           <span class="footer-dot">•</span>
-          <span class="footer-note">20-тижнева послідовність • 67 тренувань • прогрес за проходженням</span>
+          <span class="footer-note">20-тижнева послідовність • {{ totalProgramsCount }} тренувань • прогрес за проходженням</span>
         </div>
       </footer>
     </main>
@@ -343,6 +367,17 @@ function handleSkipWorkout() {
   border-radius: 16px;
 }
 
+.rest-recommendation {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  color: var(--text-strong);
+  background: var(--accent-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
 .sequence-context {
   margin: 0;
   color: var(--text-strong);
@@ -375,14 +410,14 @@ function handleSkipWorkout() {
 }
 
 .athlete-profiles button.active {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--button-active-text);
+  background: var(--button-active-surface);
+  border-color: var(--button-active-border);
 }
 
 .athlete-profiles .progress-link {
   color: var(--text-strong);
-  background: #fff;
+  background: var(--app-surface);
   border-style: dashed;
 }
 

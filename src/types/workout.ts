@@ -14,7 +14,7 @@ export interface WorkoutProgram {
 }
 
 export type AthleteId = 'athlete_1' | 'athlete_2';
-export type PreparationWorkoutType = 'A' | 'B' | 'C' | 'D';
+export type PreparationWorkoutType = '1' | '2' | '3' | '4' | '5' | 'competition';
 export type PreparationSessionType = 'strength' | 'volume' | 'technique' | 'competition';
 
 export interface PlannedSetInput {
@@ -38,12 +38,14 @@ export interface ExerciseAdaptiveLog {
   athleteId: AthleteId;
   exerciseId: string;
   sessionId: string;
+  sequenceNumber?: number;
   sessionType: PreparationSessionType;
   phase: string;
   trainingWeek: number;
   plannedSets: PlannedSetInput[];
   actualSets: ActualSetInput[];
   status: AdaptiveStatus;
+  isControlTest?: boolean;
   correctionText: string;
   nextWeightKg?: number;
   createdAt: string;
@@ -56,17 +58,23 @@ export interface AthleteLoads {
 
 export interface PrescribedSet {
   reps: string;
+  athleteReps?: Partial<Record<AthleteId, string>>;
   athleteLoads?: AthleteLoads;
   sharedLoadKg?: number;
   athleteLoadNotes?: Partial<Record<AthleteId, string>>;
   isOptional?: boolean;
 }
 
+export type PrescribedLoadUnit = 'barbell_total' | 'per_dumbbell';
+
 export interface ExercisePrescription {
   sets: PrescribedSet[];
   note?: string;
+  athleteNotes?: Partial<Record<AthleteId, string>>;
+  isControlTest?: boolean;
   isOptional?: boolean;
   barbellTotalWeight?: boolean;
+  loadUnit?: PrescribedLoadUnit;
 }
 
 export interface TrainingWorkout extends WorkoutProgram {

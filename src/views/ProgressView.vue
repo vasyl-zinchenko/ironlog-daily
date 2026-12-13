@@ -71,8 +71,9 @@ const athleteName = computed(() =>
   gap: 6px;
 }
 .athlete-switch button.active {
-  color: #fff;
-  background: var(--accent);
+  color: var(--button-active-text);
+  background: var(--button-active-surface);
+  border-color: var(--button-active-border);
 }
 @media (max-width: 700px) {
   .progress-header {

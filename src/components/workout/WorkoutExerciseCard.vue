@@ -27,6 +27,34 @@ const athleteNames: Record<AthleteId, string> = {
   athlete_2: 'Роман',
 };
 
+function plannedReps(index: number, athleteId: AthleteId) {
+  const set = props.prescription?.sets[index];
+  return set?.athleteReps?.[athleteId] ?? set?.reps ?? '';
+}
+
+const exerciseRepsSummary = computed(() => {
+  const sets = props.prescription?.sets;
+  if (!sets?.some((set) => set.athleteReps)) {
+    return props.exercise.reps;
+  }
+  const groups: { reps: string; count: number }[] = [];
+  for (const set of sets) {
+    const reps = set.athleteReps?.[props.selectedAthleteId] ?? set.reps;
+    const lastGroup = groups[groups.length - 1];
+    if (lastGroup?.reps === reps) {
+      lastGroup.count += 1;
+    } else {
+      groups.push({ reps, count: 1 });
+    }
+  }
+  return groups.map(({ count, reps }) => `${count}×${reps}`).join(' + ');
+});
+
+const prescriptionNote = computed(() => [
+  props.prescription?.note,
+  props.prescription?.athleteNotes?.[props.selectedAthleteId],
+].filter(Boolean).join(' '));
+
 function plannedSetDescription(index: number, athleteId: AthleteId) {
   const set = props.prescription?.sets[index];
   if (!set) {
@@ -35,13 +63,18 @@ function plannedSetDescription(index: number, athleteId: AthleteId) {
 
   const athleteLoadNote = set.athleteLoadNotes?.[athleteId];
   const load = set.athleteLoads?.[athleteId];
+  const loadSuffix = props.prescription?.loadUnit === 'per_dumbbell'
+    ? ' кожна гантель'
+    : props.prescription?.barbellTotalWeight || props.prescription?.loadUnit === 'barbell_total'
+      ? ' загалом'
+      : '';
   const weightText = load !== undefined
-    ? `${load} кг${props.prescription?.barbellTotalWeight ? ' загалом' : ''}`
+    ? `${load} кг${loadSuffix}`
     : set.sharedLoadKg !== undefined
-      ? `${set.sharedLoadKg} кг${props.prescription?.barbellTotalWeight ? ' загалом' : ''}`
+      ? `${set.sharedLoadKg} кг${loadSuffix}`
       : athleteLoadNote ?? 'вага індивідуально';
 
-  return `План: ${weightText} × ${set.reps}${set.isOptional ? ' • підхід можна пропустити' : ''}`;
+  return `План: ${weightText} × ${plannedReps(index, athleteId)}${set.isOptional ? ' • підхід можна пропустити' : ''}`;
 }
 
 function toggleExpand() {
@@ -63,13 +96,11 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   const value = Number((event.target as HTMLInputElement).value);
   updateActualSet(setIndex, { [field]: Number.isFinite(value) && value >= 0 ? value : undefined });
 }
+
 </script>
 
 <template>
-  <article
-    class="exercise-card"
-    :class="{ 'card-open': isExpanded }"
-  >
+  <article class="exercise-card" :class="{ 'card-open': isExpanded }">
     <header class="card-header-bar">
       <button
         type="button"
@@ -89,7 +120,7 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
         <span class="header-right">
           <span class="sets-reps-pill">
             <template v-if="prescription">
-              <span class="reps-range">{{ exercise.reps }}</span>
+              <span class="reps-range">{{ exerciseRepsSummary }}</span>
             </template>
             <template v-else>
               <span class="sets-count">{{ exercise.sets }}</span>
@@ -109,7 +140,7 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
     >
       <section v-if="prescription" class="set-log-section" :aria-label="`План підходів: ${exercise.name}`">
         <p v-if="prescription.isOptional" class="optional-exercise-label">Додаткова вправа — за наявності часу</p>
-        <p v-if="prescription.note" class="prescription-note">{{ prescription.note }}</p>
+        <p v-if="prescriptionNote" class="prescription-note">{{ prescriptionNote }}</p>
 
         <div
           v-for="(_, setIndex) in prescription.sets"
@@ -287,8 +318,14 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   padding: 6px;
   border: 1px solid var(--border-accent);
   border-radius: 8px;
-  background: #fff;
-  color: var(--text-strong);
+  background: var(--input-surface);
+  color: var(--input-text);
+  border-color: var(--input-border);
+}
+
+.set-fact-grid input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 .fact-check {

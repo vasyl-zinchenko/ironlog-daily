@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ExerciseAdaptiveLog } from '../types/workout';
-import { calculateE1RM, getProgressIndex, getSessionAnalytics } from './progressAnalytics';
+import {
+  calculateE1RM,
+  getBestSingle,
+  getProgressIndex,
+  getSessionAnalytics,
+  getSessionVolumeAnalytics,
+} from './progressAnalytics';
 
 function log(sessionId: string, date: string, weightKg: number, reps: number): ExerciseAdaptiveLog {
   return {
@@ -30,6 +36,14 @@ describe('progress analytics', () => {
     expect(getSessionAnalytics([], 'bench_press_paused')).toEqual([]);
   });
 
+  it('keeps tonnage points even when a set is outside the e1RM rep range', () => {
+    const trainingLog = log('s1', '2026-01-01T00:00:00Z', 100, 12);
+    expect(getSessionAnalytics([trainingLog], 'bench_press_paused')).toEqual([]);
+    expect(getSessionVolumeAnalytics([trainingLog], 'bench_press_paused')).toMatchObject([
+      { weightKg: 100, reps: 12, volume: 1200 },
+    ]);
+  });
+
   it('sets baseline from first two sessions and calculates progress index', () => {
     const logs = [
       log('s1', '2026-01-01T00:00:00Z', 100, 6),
@@ -40,5 +54,20 @@ describe('progress analytics', () => {
     expect(points).toHaveLength(3);
     expect(getProgressIndex(points.slice(0, 1))).toBeNull();
     expect(getProgressIndex(points)).not.toBeNull();
+  });
+
+  it('finds the best actual single even when a session e1RM point represents another set', () => {
+    const trainingLog = {
+      ...log('s1', '2026-01-01T00:00:00Z', 100, 6),
+      actualSets: [
+        { weightKg: 120, reps: 1 },
+        { weightKg: 110, reps: 6 },
+      ],
+    };
+    expect(getBestSingle([trainingLog], 'bench_press_paused')).toEqual({
+      date: '2026-01-01',
+      weightKg: 120,
+      reps: 1,
+    });
   });
 });

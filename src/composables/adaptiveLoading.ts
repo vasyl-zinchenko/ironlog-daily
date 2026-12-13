@@ -83,14 +83,15 @@ export function evaluateExerciseLoad(input: {
     actualSets,
     currentWeightKg,
     consecutiveSuccesses = 0,
+    consecutiveFailures = 0,
     phaseProtected = false,
   } = input;
 
   if (actualSets.length === 0 || plannedSets.length === 0) {
     return {
-      status: 'YELLOW',
+      status: 'NEEDS_REVIEW',
       nextWeightKg: currentWeightKg,
-      correctionText: 'Немає фактичного запису — вага не змінюється.',
+      correctionText: 'Немає фактичного запису — результат не враховується, вага не змінюється.',
       consecutiveSuccessDelta: 0,
       completionPercent: 0,
     };
@@ -147,7 +148,9 @@ export function evaluateExerciseLoad(input: {
     return {
       status: 'ORANGE',
       nextWeightKg: next,
-      correctionText: 'Виконано 80–89%: наступну вагу знижено приблизно на 2,5%.',
+      correctionText: consecutiveFailures >= 1
+        ? 'Виконано 80–89%: наступну вагу знижено приблизно на 2,5%. Це друге недовиконання поспіль — скоротити обсяг і розглянути позапланове розвантаження.'
+        : 'Виконано 80–89%: наступну вагу знижено приблизно на 2,5%.',
       consecutiveSuccessDelta: -1,
       completionPercent,
     };
@@ -159,7 +162,9 @@ export function evaluateExerciseLoad(input: {
   return {
     status: 'RED',
     nextWeightKg: next,
-    correctionText: 'Виконано менше 80%: наступну вагу знижено приблизно на 5%.',
+    correctionText: consecutiveFailures >= 1
+      ? 'Виконано менше 80%: наступну вагу знижено приблизно на 5%. Це друге недовиконання поспіль — скоротити обсяг і розглянути позапланове розвантаження.'
+      : 'Виконано менше 80%: наступну вагу знижено приблизно на 5%.',
     consecutiveSuccessDelta: -1,
     completionPercent,
   };
