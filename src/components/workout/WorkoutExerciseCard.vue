@@ -117,59 +117,59 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
       </label>
     </header>
 
-    <section v-if="prescription" class="set-log-section" :aria-label="`План підходів: ${exercise.name}`">
-      <p v-if="prescription.isOptional" class="optional-exercise-label">Додаткова вправа — за наявності часу</p>
-      <p v-if="prescription.note" class="prescription-note">{{ prescription.note }}</p>
-
-      <div
-        v-for="(_, setIndex) in prescription.sets"
-        :key="`${exercise.id}-set-${setIndex}`"
-        class="set-log-row"
-      >
-        <div class="set-plan">
-          <strong>Підхід {{ setIndex + 1 }}</strong>
-        </div>
-        <div class="athlete-set-columns">
-          <section
-            v-for="athleteId in athleteIds"
-            :key="athleteId"
-            class="athlete-set-panel"
-            :aria-label="`${athleteNames[athleteId]}, підхід ${setIndex + 1}`"
-          >
-            <div class="athlete-set-heading">
-              <strong>{{ athleteNames[athleteId] }}</strong>
-              <span>{{ plannedSetDescription(setIndex, athleteId) }}</span>
-            </div>
-            <div v-if="exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl'" class="set-fact-grid">
-              <label>Вага, кг
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  :value="getActualSet(setIndex).weightKg || ''"
-                  @input="updateNumberSet(setIndex, 'weightKg', $event)"
-                />
-              </label>
-              <label>Повторення
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  :value="getActualSet(setIndex).reps || ''"
-                  @input="updateNumberSet(setIndex, 'reps', $event)"
-                />
-              </label>
-            </div>
-          </section>
-        </div>
-      </div>
-    </section>
-
     <div
       v-if="isExpanded"
       :id="`exercise-details-${exercise.id}`"
       class="card-accordion-body"
     >
+      <section v-if="prescription" class="set-log-section" :aria-label="`План підходів: ${exercise.name}`">
+        <p v-if="prescription.isOptional" class="optional-exercise-label">Додаткова вправа — за наявності часу</p>
+        <p v-if="prescription.note" class="prescription-note">{{ prescription.note }}</p>
+
+        <div
+          v-for="(_, setIndex) in prescription.sets"
+          :key="`${exercise.id}-set-${setIndex}`"
+          class="set-log-row"
+        >
+          <div class="set-plan">
+            <strong>Підхід {{ setIndex + 1 }}</strong>
+          </div>
+          <div class="athlete-set-columns">
+            <section
+              v-for="athleteId in athleteIds"
+              :key="athleteId"
+              class="athlete-set-panel"
+              :aria-label="`${athleteNames[athleteId]}, підхід ${setIndex + 1}`"
+            >
+              <div class="athlete-set-heading">
+                <strong>{{ athleteNames[athleteId] }}</strong>
+                <span>{{ plannedSetDescription(setIndex, athleteId) }}</span>
+              </div>
+              <div v-if="exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl'" class="set-fact-grid">
+                <label>Вага, кг
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    :value="getActualSet(setIndex).weightKg || ''"
+                    @input="updateNumberSet(setIndex, 'weightKg', $event)"
+                  />
+                </label>
+                <label>Повторення
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    :value="getActualSet(setIndex).reps || ''"
+                    @input="updateNumberSet(setIndex, 'reps', $event)"
+                  />
+                </label>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
       <!-- Equipment Bar -->
       <div class="equipment-meta-strip">
         <Dumbbell :size="14" class="strip-icon" />
@@ -248,7 +248,6 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 14px 14px;
 }
 
 .prescription-note,
