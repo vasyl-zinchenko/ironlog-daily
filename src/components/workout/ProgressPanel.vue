@@ -11,6 +11,7 @@ import {
 } from 'chart.js';
 import type { AthleteId, ExerciseAdaptiveLog } from '../../types/workout';
 import type { AthleteTargetCategories } from '../../composables/usePreparationProgram';
+import type { AthleteTrainingMaximums } from '../../data/preparationProgram';
 import {
   getBestSingle,
   getSessionAnalytics,
@@ -22,11 +23,13 @@ Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, L
 const props = defineProps<{
   athleteId: AthleteId;
   logs: ExerciseAdaptiveLog[];
+  trainingMaximums?: AthleteTrainingMaximums;
   targetCategories?: AthleteTargetCategories;
 }>();
 
 const emit = defineEmits<{
   (event: 'update-category', field: 'benchCategory' | 'curlCategory', category: string | null): void;
+  (event: 'update-tm', field: 'benchPressKg' | 'strictCurlKg', valueKg: number): void;
 }>();
 
 const benchE1rmCanvas = ref<HTMLCanvasElement | null>(null);
@@ -64,12 +67,12 @@ const benchCategoryOptions = computed(() => props.athleteId === 'athlete_1'
       { value: '93', label: 'ФПУ/IPF до 93 кг (162,5 кг)', norm: 162.5 },
     ]
   : [
-      { value: '82.5', label: 'AWPC Ukraine до 82,5 кг (135 кг)', norm: 135 },
+      { value: '82.5', label: 'AWPC Ukraine (132,5 кг)', norm: 132.5 },
       { value: '90', label: 'AWPC Ukraine до 90 кг (140 кг)', norm: 140 },
     ]);
 
 const curlCategoryOptions = [
-  { value: '82.5', label: 'УФНП до 82,5 кг (50 кг)', norm: 50 },
+  { value: '82.5', label: 'УФНП до 82,5 кг (58 кг)', norm: 58 },
   { value: '90', label: 'УФНП до 90 кг (57,5 кг)', norm: 57.5 },
 ];
 
@@ -97,6 +100,13 @@ function formatIndexValue(indexValue: number | null): string {
 function handleCategoryChange(field: 'benchCategory' | 'curlCategory', event: Event) {
   const value = (event.target as HTMLSelectElement).value;
   emit('update-category', field, value === '' ? null : value);
+}
+
+function handleTmChange(field: 'benchPressKg' | 'strictCurlKg', event: Event) {
+  const value = Number((event.target as HTMLInputElement).value);
+  if (Number.isFinite(value) && value > 0) {
+    emit('update-tm', field, value);
+  }
 }
 const benchSingle = computed(() => getBestSingle(props.logs, 'bench_press_paused'));
 const curlSingle = computed(() => getBestSingle(props.logs, 'strict_barbell_curl'));
@@ -252,6 +262,30 @@ onUnmounted(() => {
       Розрахунковий максимум (e1RM) — лише індикатор тренду, не фактичний протестований 1ПМ і не зарахування нормативу КМС.
       Норматив УФНП не є державним спортивним розрядом КМС України.
     </p>
+    <div v-if="trainingMaximums" class="tm-controls" aria-label="Тренувальний максимум (TM)">
+      <label>
+        <span>TM жиму з паузою, кг</span>
+        <input
+          type="number"
+          min="40"
+          max="250"
+          step="2.5"
+          :value="trainingMaximums.benchPressKg"
+          @change="handleTmChange('benchPressKg', $event)"
+        />
+      </label>
+      <label>
+        <span>TM суворого біцепса, кг</span>
+        <input
+          type="number"
+          min="15"
+          max="120"
+          step="0.5"
+          :value="trainingMaximums.strictCurlKg"
+          @change="handleTmChange('strictCurlKg', $event)"
+        />
+      </label>
+    </div>
     <div class="category-controls" aria-label="Цільові вагові категорії">
       <label>
         <span>Категорія жиму ({{ benchFederation }})</span>
@@ -322,8 +356,11 @@ onUnmounted(() => {
 .progress-panel { margin-top: 24px; padding: 14px; background: var(--app-surface); border: 1px solid var(--border-accent); border-radius: 16px; }
 .progress-panel h3 { margin: 0 0 4px; }
 .disclaimer { margin: 0 0 12px; color: var(--text-muted); font-size: 0.72rem; }
-.category-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.tm-controls,
+.category-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.tm-controls label,
 .category-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); }
+.tm-controls input,
 .category-controls select { padding: 7px 10px; border: 1px solid var(--input-border); border-radius: 10px; background: var(--input-surface); color: var(--input-text); font: inherit; font-size: 0.78rem; }
 .goal-note { display: block; margin-top: 2px; font-size: 0.68rem; color: var(--text-muted); }
 .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -335,5 +372,5 @@ onUnmounted(() => {
 .chart-grid article { min-width: 0; }
 .chart-grid h4 { margin: 0 0 6px; font-size: 0.76rem; }
 .chart-box { height: 220px; }
-@media (max-width: 700px) { .summary-grid, .chart-grid, .category-controls { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .summary-grid, .chart-grid, .category-controls, .tm-controls { grid-template-columns: 1fr; } }
 </style>

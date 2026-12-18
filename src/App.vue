@@ -8,13 +8,15 @@ import ProgressView from './views/ProgressView.vue';
 import FinishDayButton from './components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from './components/workout/FinishDayConfirmationModal.vue';
 import { usePreparationProgram } from './composables/usePreparationProgram';
-import { evaluateExerciseLoad } from './composables/adaptiveLoading';
+import { calculateTmAdjustment, evaluateExerciseLoad } from './composables/adaptiveLoading';
 import { getPreparationSessionType } from './data/preparationProgram';
 import type { ActualSetInput, AthleteId, ExerciseAdaptiveLog } from './types/workout';
 
 const {
   currentProgram,
   selectedAthlete,
+  macrocycle,
+  goalStatus,
   nextProgram,
   formattedProgramNumber,
   totalProgramsCount,
@@ -22,13 +24,13 @@ const {
   restRecommendation,
   notificationMessage,
   isTransitioning,
-  isProgramComplete,
   markWorkoutStarted,
   finishWorkout,
   skipWorkout,
   recordExerciseLog,
-  updateTrainingMaximumAfterSuccess,
-  updateTrainingMaximumAfterFailure,
+  getTrainingMaximum,
+  setTrainingMaximum,
+  getConsecutiveGreensForExercise,
   getConsecutiveSuccesses,
   getConsecutiveFailures,
   setAthleteSessionStatus,
@@ -107,8 +109,8 @@ function closeFinishDayModal() {
 
 function handleConfirmFinishDay() {
   isConfirmModalOpen.value = false;
-  recordActualExerciseLogs();
-  finishWorkout();
+  const adjustmentNotes = recordActualExerciseLogs();
+  finishWorkout(adjustmentNotes.length > 0 ? adjustmentNotes.join(' · ') : undefined);
 }
 
 function toggleExerciseDone(exerciseId: string) {
@@ -137,7 +139,9 @@ function setActualSet(exerciseId: string, setIndex: number, set: ActualSetInput)
   };
 }
 
-function recordActualExerciseLogs() {
+function recordActualExerciseLogs(): string[] {
+  const adjustmentNotes: string[] = [];
+  const athleteLabels: Record<AthleteId, string> = { athlete_1: 'Василь', athlete_2: 'Роман' };
   const hasTargetExercises = currentProgram.value.exercises.some(
     (exercise) => exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl',
   );
@@ -174,9 +178,21 @@ function recordActualExerciseLogs() {
           actualSets,
           status: 'NEEDS_REVIEW',
           isControlTest: true,
-          correctionText: 'Контрольна точка з трьох чистих повторень; не використовується для автоматичної зміни робочої ваги або TM.',
+          correctionText: currentProgram.value.workoutType === 'competition'
+            ? 'Результат проходки зафіксовано.'
+            : 'Контрольна точка з трьох чистих повторень; не використовується для автоматичної зміни робочої ваги або TM.',
           createdAt: new Date().toISOString(),
         }, athleteId);
+        if (currentProgram.value.workoutType === 'competition') {
+          const tmField = exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
+          const bestWeight = Math.max(...actualSets.map((s) => s.weightKg));
+          const currentTmKg = getTrainingMaximum(athleteId, tmField);
+          if (bestWeight > currentTmKg) {
+            setTrainingMaximum(athleteId, tmField, bestWeight);
+            const exLabel = tmField === 'strictCurlKg' ? 'біцепс' : 'жим';
+            adjustmentNotes.push(`${athleteLabels[athleteId]} (новий TM ${exLabel}: ${bestWeight} кг)`);
+          }
+        }
         continue;
       }
       const sessionType = getPreparationSessionType(currentProgram.value.workoutType);
@@ -208,19 +224,22 @@ function recordActualExerciseLogs() {
         createdAt: new Date().toISOString(),
       };
       recordExerciseLog(log, athleteId);
-      if (
-        evaluation.status === 'GREEN'
-        && !phaseProtected
-        && evaluation.nextWeightKg !== undefined
-        && evaluation.nextWeightKg > currentWeightKg
-      ) {
-        updateTrainingMaximumAfterSuccess(athleteId, exercise.id);
-      } else if (
-        !phaseProtected
-        && (evaluation.status === 'ORANGE' || evaluation.status === 'RED')
-        && priorFailures >= 1
-      ) {
-        updateTrainingMaximumAfterFailure(athleteId, exercise.id);
+      const tmField = exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
+      const currentTmKg = getTrainingMaximum(athleteId, tmField);
+      const greensAfterThis = getConsecutiveGreensForExercise(athleteId, exercise.id);
+      const tmAdj = calculateTmAdjustment({
+        exerciseId: exercise.id,
+        currentTmKg,
+        status: evaluation.status,
+        plannedSets: finalPlannedSets,
+        actualSets,
+        consecutiveExerciseGreensAfterThis: greensAfterThis,
+        phaseProtected,
+      });
+      if (tmAdj.deltaKg !== 0) {
+        setTrainingMaximum(athleteId, tmField, tmAdj.newTmKg);
+        const exLabel = tmField === 'strictCurlKg' ? 'біцепс' : 'жим';
+        adjustmentNotes.push(`${athleteLabels[athleteId]} (${exLabel} TM: ${currentTmKg} → ${tmAdj.newTmKg} кг)`);
       }
     }
     if (hasTargetExercises) {
@@ -235,6 +254,7 @@ function recordActualExerciseLogs() {
   actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
   completedExercisesByAthlete.value = { athlete_1: {}, athlete_2: {} };
   localStorage.removeItem(DRAFT_STORAGE_KEY);
+  return adjustmentNotes;
 }
 
 function handleSkipWorkout() {
@@ -261,7 +281,7 @@ function handleSkipWorkout() {
         <div :key="currentProgram.id" class="program-view-wrapper" :class="{ 'is-swapping': isTransitioning }">
           <section class="program-controls" aria-label="Контекст тренувальної програми">
             <p class="sequence-context">
-              Тренування {{ String(currentProgram.sequenceNumber).padStart(2, '0') }} із {{ totalProgramsCount }}
+              Цикл {{ macrocycle }} • Тренування {{ String(currentProgram.sequenceNumber).padStart(2, '0') }}
               <span>Тиждень {{ currentProgram.weekNumber }}</span>
             </p>
             <div class="athlete-profiles" aria-label="Учасники програми">
@@ -284,6 +304,17 @@ function handleSkipWorkout() {
               </button>
             </div>
             <p class="athlete-load-hint">Показано та зберігається фактичне виконання для вибраного спортсмена.</p>
+            <p v-if="goalStatus.benchGoalKg !== null || goalStatus.curlGoalKg !== null" class="goals-strip">
+              <span v-if="goalStatus.benchGoalKg !== null" :class="{ achieved: goalStatus.benchAchieved }">
+                {{ goalStatus.benchAchieved ? '✓' : '○' }} Жим: {{ goalStatus.benchBestActualKg ?? '—' }} / {{ goalStatus.benchGoalKg }} кг
+              </span>
+              <span v-if="goalStatus.curlGoalKg !== null" :class="{ achieved: goalStatus.curlAchieved }">
+                {{ goalStatus.curlAchieved ? '✓' : '○' }} Біцепс: {{ goalStatus.curlBestActualKg ?? '—' }} / {{ goalStatus.curlGoalKg }} кг
+              </span>
+            </p>
+            <p v-if="goalStatus.allAchieved" class="goals-achieved-banner">
+              Вітаємо! Обидві фактичні цілі виконано. Можете продовжувати цикл або підвищити ціль у розділі «ПРОГРЕС».
+            </p>
           </section>
           <p v-if="restRecommendation" class="rest-recommendation">{{ restRecommendation }}</p>
 
@@ -328,10 +359,14 @@ function handleSkipWorkout() {
           </section>
 
           <FinishDayButton
-            :is-updating="isTransitioning || isProgramComplete"
+            :is-updating="isTransitioning"
             :notification-message="notificationMessage"
-            :button-label="`ЗАВЕРШИТИ ТРЕНУВАННЯ ${currentProgram.sequenceNumber}`"
-            :hint="currentProgram.isOptional ? 'Додаткове тренування — за наявності часу та достатнього відновлення.' : 'Заповніть фактичні підходи цільових вправ або завершіть сесію без записів.'"
+            :button-label="currentProgram.workoutType === 'competition'
+              ? `ЗАВЕРШИТИ ЦИКЛ ${macrocycle} → ЦИКЛ ${macrocycle + 1}`
+              : `ЗАВЕРШИТИ ТРЕНУВАННЯ ${currentProgram.sequenceNumber}`"
+            :hint="currentProgram.workoutType === 'competition'
+              ? 'Після проходки відкриється наступний цикл від вашого актуального TM.'
+              : 'Заповніть фактичні підходи цільових вправ або завершіть сесію без записів.'"
             :can-skip="currentProgram.isOptional"
             skip-label="ПРОПУСТИТИ ТРЕНУВАННЯ"
             @finish="openFinishDayModal"
@@ -345,7 +380,7 @@ function handleSkipWorkout() {
         <div class="footer-plate">
           <span class="footer-brand">IRONLOG DAILY</span>
           <span class="footer-dot">•</span>
-          <span class="footer-note">20-тижнева послідовність • {{ totalProgramsCount }} тренувань • прогрес за проходженням</span>
+          <span class="footer-note">Безперервна підготовка до досягнення цілей • автоматичний перерахунок TM</span>
         </div>
       </footer>
     </main>
@@ -370,6 +405,40 @@ function handleSkipWorkout() {
   flex-direction: column;
   min-height: 100vh;
   background: var(--app-surface);
+}
+
+.goals-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.goals-strip span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-surface);
+  border: 1px solid var(--border-accent);
+}
+
+.goals-strip span.achieved {
+  background: #DCFCE7;
+  border-color: #4ADE80;
+  color: #166534;
+}
+
+.goals-achieved-banner {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #DCFCE7;
+  border: 1px solid #4ADE80;
+  color: #166534;
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 
 .daily-content-stage {

@@ -170,3 +170,100 @@ export function evaluateExerciseLoad(input: {
     completionPercent,
   };
 }
+
+export interface TmAdjustmentResult {
+  newTmKg: number;
+  deltaKg: number;
+  reason: string | null;
+}
+
+/**
+ * Обчислює негайний перерахунок TM після завершеної сесії, щоб наступний день
+ * автоматично підлаштувався під фактичні кілограми та повторення.
+ */
+export function calculateTmAdjustment(input: {
+  exerciseId: string;
+  currentTmKg: number;
+  status: AdaptiveStatus;
+  plannedSets: PlannedSetInput[];
+  actualSets: ActualSetInput[];
+  consecutiveExerciseGreensAfterThis: number;
+  phaseProtected: boolean;
+}): TmAdjustmentResult {
+  const {
+    exerciseId,
+    currentTmKg,
+    status,
+    plannedSets,
+    actualSets,
+    consecutiveExerciseGreensAfterThis,
+    phaseProtected,
+  } = input;
+
+  if (actualSets.length === 0 || plannedSets.length === 0 || status === 'NEEDS_REVIEW') {
+    return { newTmKg: currentTmKg, deltaKg: 0, reason: null };
+  }
+
+  const isCurl = exerciseId.includes('curl');
+  const step = isCurl ? 0.5 : 2.5;
+  const weeklyBump = isCurl ? 1.5 : 2.5;
+  const minTm = isCurl ? 15 : 40;
+  const maxDrop = Math.max(step, roundToStep(currentTmKg * 0.1, step));
+
+  const plannedWeights = plannedSets
+    .map((s) => s.weightKg)
+    .filter((w): w is number => typeof w === 'number' && Number.isFinite(w) && w > 0);
+  const actualWeights = actualSets
+    .map((s) => s.weightKg)
+    .filter((w) => Number.isFinite(w) && w > 0);
+  const plannedAvg = plannedWeights.length > 0
+    ? plannedWeights.reduce((a, b) => a + b, 0) / plannedWeights.length
+    : 0;
+  const actualAvg = actualWeights.length > 0
+    ? actualWeights.reduce((a, b) => a + b, 0) / actualWeights.length
+    : 0;
+
+  if (status === 'GREEN') {
+    if (phaseProtected) {
+      return { newTmKg: currentTmKg, deltaKg: 0, reason: null };
+    }
+    const surplus = actualAvg - plannedAvg;
+    const surplusThreshold = isCurl ? 2 : 5;
+    if (surplus >= surplusThreshold) {
+      const bump = Math.max(weeklyBump, roundToStep(surplus * 0.5, step));
+      const newTmKg = Math.round((currentTmKg + bump) * 10) / 10;
+      return { newTmKg, deltaKg: bump, reason: 'фактична вага вища за план' };
+    }
+    if (consecutiveExerciseGreensAfterThis > 0 && consecutiveExerciseGreensAfterThis % 2 === 0) {
+      const newTmKg = Math.round((currentTmKg + weeklyBump) * 10) / 10;
+      return { newTmKg, deltaKg: weeklyBump, reason: '2 успішні сесії поспіль' };
+    }
+    return { newTmKg: currentTmKg, deltaKg: 0, reason: null };
+  }
+
+  // Нижча фактична вага або менше повторень -> негайний перерахунок наступного дня
+  if (status === 'YELLOW') {
+    const deficit = plannedAvg - actualAvg;
+    if (deficit >= step) {
+      const drop = Math.min(maxDrop, Math.max(step, roundToStep(deficit, step)));
+      const newTmKg = Math.max(minTm, Math.round((currentTmKg - drop) * 10) / 10);
+      return { newTmKg, deltaKg: -(currentTmKg - newTmKg), reason: 'виконано з меншою вагою' };
+    }
+    return { newTmKg: currentTmKg, deltaKg: 0, reason: null };
+  }
+
+  if (status === 'ORANGE') {
+    const pctDrop = Math.max(isCurl ? 1 : 2.5, roundToStep(currentTmKg * 0.025, step));
+    const weightDeficit = plannedAvg > actualAvg ? roundToStep(plannedAvg - actualAvg, step) : 0;
+    const drop = Math.min(maxDrop, Math.max(pctDrop, weightDeficit));
+    const newTmKg = Math.max(minTm, Math.round((currentTmKg - drop) * 10) / 10);
+    return { newTmKg, deltaKg: -(currentTmKg - newTmKg), reason: 'виконано 80–89% плану' };
+  }
+
+  // RED (< 80%)
+  const pctDrop = Math.max(isCurl ? 1.5 : 5, roundToStep(currentTmKg * 0.05, step));
+  const weightDeficit = plannedAvg > actualAvg ? roundToStep(plannedAvg - actualAvg, step) : 0;
+  const drop = Math.min(maxDrop, Math.max(pctDrop, weightDeficit));
+  const newTmKg = Math.max(minTm, Math.round((currentTmKg - drop) * 10) / 10);
+  return { newTmKg, deltaKg: -(currentTmKg - newTmKg), reason: 'виконано менше 80% плану' };
+}

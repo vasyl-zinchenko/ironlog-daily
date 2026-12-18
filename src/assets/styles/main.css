@@ -563,3 +563,10 @@ html[data-theme='dark'] .exercise-card.card-completed .sets-reps-pill {
   border-color: #3ca374;
   color: #86efac;
 }
+
+html[data-theme='dark'] .goals-strip span.achieved,
+html[data-theme='dark'] .goals-achieved-banner {
+  background: #183629;
+  border-color: #2e8b63;
+  color: #86efac;
+}

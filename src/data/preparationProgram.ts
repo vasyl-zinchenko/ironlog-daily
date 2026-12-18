@@ -1,6 +1,7 @@
 import { EXERCISE_LIBRARY } from './exercises';
 import type { Exercise } from '../types/exercise';
 import type {
+  AthleteId,
   AthleteLoads,
   ExercisePrescription,
   PreparationSessionType,
@@ -9,17 +10,22 @@ import type {
   TrainingWorkout,
 } from '../types/workout';
 
-interface BenchSegment {
-  sets: number;
-  reps: string;
-  loads: AthleteLoads;
+export interface AthleteTrainingMaximums {
+  benchPressKg: number;
+  strictCurlKg: number;
 }
 
-interface CurlPlan {
+export type ProgramMaximumsByAthlete = Record<AthleteId, AthleteTrainingMaximums>;
+
+interface PercentSegment {
   sets: number;
   reps: string;
-  load: number;
-  note?: string;
+  pct: number;
+}
+
+interface DualBenchPlan {
+  athlete_1: PercentSegment[];
+  athlete_2: PercentSegment[];
 }
 
 const DELOAD_WEEKS = new Set([4, 8, 12, 16]);
@@ -27,73 +33,187 @@ const LEG_EXERCISE_IDS = ['leg_press', 'split_squat'] as const;
 const WORKOUT_TYPES: PreparationWorkoutType[] = ['1', '2', '3', '4', '5'];
 
 export const TOTAL_PROGRAM_SESSIONS = 96;
-export const PREPARATION_PROGRAM_VERSION = 9;
+export const PREPARATION_PROGRAM_VERSION = 11;
+
+export const DEFAULT_TRAINING_MAXIMUMS: ProgramMaximumsByAthlete = {
+  athlete_1: { benchPressKg: 120, strictCurlKg: 37.5 },
+  athlete_2: { benchPressKg: 92.5, strictCurlKg: 37.5 },
+};
 
 export type LegExerciseId = typeof LEG_EXERCISE_IDS[number];
 
-const segment = (sets: number, reps: string, athlete1: number, athlete2: number): BenchSegment => ({
-  sets,
-  reps,
-  loads: { athlete_1: athlete1, athlete_2: athlete2 },
-});
+export function roundToIncrement(value: number, step: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(step) || step <= 0) return value;
+  return Math.round(value / step) * step;
+}
 
-const BENCH_STRENGTH: BenchSegment[][] = [
-  [segment(4, '6', 80, 55)],
-  [segment(4, '6', 80, 55)],
-  [segment(4, '5', 80, 60)],
-  [],
-  [segment(4, '5', 85, 60)],
-  [segment(4, '4', 85, 65)],
-  [segment(4, '4', 90, 65)],
-  [],
-  [segment(1, '1', 95, 70), segment(3, '4', 85, 65)],
-  [segment(1, '1', 100, 70), segment(3, '4', 90, 70)],
-  [segment(1, '1', 100, 70), segment(3, '3', 90, 70)],
-  [],
-  [segment(1, '1', 100, 70), segment(3, '3', 90, 65)],
-  [segment(1, '1', 100, 75), segment(3, '2', 90, 70)],
-  [segment(1, '1', 105, 75), segment(3, '2', 95, 70)],
-  [],
-  [segment(2, '4', 90, 70)],
-  [segment(2, '3', 90, 70)],
-  [segment(1, '3', 70, 50)],
-];
+export function calculateInclineBarbellWeight(benchTm: number): number {
+  return Math.max(20, Math.floor((benchTm * 0.6) / 2.5) * 2.5);
+}
 
-const BENCH_VOLUME: BenchSegment[][] = [
-  [segment(4, '8', 65, 45)],
-  [segment(4, '8', 65, 50)],
-  [segment(4, '8', 70, 50)],
-  [segment(3, '6', 60, 45)],
-  [segment(4, '6', 70, 55)],
-  [segment(4, '6', 75, 55)],
-  [segment(4, '5', 80, 55)],
-  [segment(3, '5', 65, 45)],
-  [segment(4, '5', 80, 55)],
-  [segment(4, '5', 80, 60)],
-  [segment(4, '4', 85, 60)],
-  [segment(3, '4', 65, 45)],
-  [segment(4, '4', 80, 60)],
-  [segment(4, '4', 85, 60)],
-  [segment(3, '3', 85, 65)],
-  [segment(3, '4', 65, 45)],
-  [segment(2, '4', 80, 60)],
-  [segment(2, '3', 75, 55)],
-  [segment(1, '3', 60, 45)],
-];
+export function calculateInclineDumbbellWeight(benchTm: number): number {
+  return Math.max(5, Math.round((benchTm * 0.21) / 2.5) * 2.5);
+}
 
-const CURL_STRENGTH: Record<number, CurlPlan> = Object.fromEntries(
-  Array.from({ length: 19 }, (_, index) => {
-    const week = index + 1;
-    const isDeload = DELOAD_WEEKS.has(week);
-    const isTaper = week >= 17;
-    return [week, {
-      sets: isDeload || week === 19 ? 1 : isTaper ? 2 : 3,
-      reps: isDeload ? '4-6' : isTaper ? '4-6' : '4-6',
-      load: isDeload || week === 19 ? 20 : 25,
-      ...(isDeload ? { note: 'Легко, без відмови; контрольний підхід на біцепс — у тренуванні 4.' } : {}),
-    }];
-  }),
-);
+const seg = (sets: number, reps: string, pct: number): PercentSegment => ({ sets, reps, pct });
+
+/**
+ * Силовий жим лежачи з паузою (Тренування 1), відсотки від індивідуального Bench TM.
+ * Тижні 1–3: адаптація до паузи; 5–7: об'єм-сила; 9–11: силова (з одиночними для Василя);
+ * 13–15: інтенсифікація/пік (одиночні для обох); 17–19: підведення (taper).
+ */
+const BENCH_STRENGTH_PLAN: Record<number, DualBenchPlan> = {
+  1: { athlete_1: [seg(4, '6', 0.78)], athlete_2: [seg(4, '6', 0.76)] },
+  2: { athlete_1: [seg(4, '6', 0.79)], athlete_2: [seg(4, '6', 0.78)] },
+  3: { athlete_1: [seg(4, '5', 0.82)], athlete_2: [seg(4, '6', 0.80)] },
+  5: { athlete_1: [seg(4, '5', 0.82)], athlete_2: [seg(4, '5', 0.81)] },
+  6: { athlete_1: [seg(4, '5', 0.84)], athlete_2: [seg(4, '5', 0.83)] },
+  7: { athlete_1: [seg(4, '4', 0.86)], athlete_2: [seg(4, '5', 0.84)] },
+  9: { athlete_1: [seg(1, '1', 0.90), seg(4, '4', 0.83)], athlete_2: [seg(4, '4', 0.83)] },
+  10: { athlete_1: [seg(1, '1', 0.92), seg(4, '3', 0.85)], athlete_2: [seg(4, '4', 0.85)] },
+  11: { athlete_1: [seg(1, '1', 0.94), seg(4, '3', 0.87)], athlete_2: [seg(4, '4', 0.86)] },
+  13: { athlete_1: [seg(1, '1', 0.95), seg(3, '3', 0.88)], athlete_2: [seg(1, '1', 0.94), seg(3, '3', 0.87)] },
+  14: { athlete_1: [seg(1, '1', 0.97), seg(3, '2', 0.90)], athlete_2: [seg(1, '1', 0.96), seg(3, '2', 0.89)] },
+  15: { athlete_1: [seg(1, '1', 0.99), seg(3, '2', 0.91)], athlete_2: [seg(1, '1', 0.98), seg(3, '2', 0.90)] },
+  17: { athlete_1: [seg(1, '1', 0.95), seg(2, '3', 0.85)], athlete_2: [seg(1, '1', 0.94), seg(2, '3', 0.84)] },
+  18: { athlete_1: [seg(1, '1', 0.90), seg(2, '2', 0.80)], athlete_2: [seg(1, '1', 0.90), seg(2, '2', 0.80)] },
+  19: { athlete_1: [seg(2, '2', 0.75)], athlete_2: [seg(2, '2', 0.75)] },
+};
+
+/**
+ * Контрольні підходи жиму у розвантажувальні тижні (4, 8, 12, 16).
+ */
+const BENCH_CONTROL_PCT: Record<number, { top: number; backoff: number; reps: string }> = {
+  4: { top: 0.84, backoff: 0.74, reps: '3' },
+  8: { top: 0.86, backoff: 0.76, reps: '3' },
+  12: { top: 0.88, backoff: 0.78, reps: '3' },
+  16: { top: 0.90, backoff: 0.80, reps: '2' },
+};
+
+/**
+ * Об'ємний жим лежачи з паузою (Тренування 3), відсотки від індивідуального Bench TM.
+ */
+const BENCH_VOLUME_PLAN: Record<number, DualBenchPlan> = {
+  1: { athlete_1: [seg(4, '8', 0.70)], athlete_2: [seg(4, '8', 0.70)] },
+  2: { athlete_1: [seg(4, '8', 0.71)], athlete_2: [seg(4, '8', 0.71)] },
+  3: { athlete_1: [seg(4, '8', 0.73)], athlete_2: [seg(4, '8', 0.73)] },
+  4: { athlete_1: [seg(2, '6', 0.66)], athlete_2: [seg(2, '6', 0.66)] },
+  5: { athlete_1: [seg(4, '6', 0.75)], athlete_2: [seg(4, '6', 0.74)] },
+  6: { athlete_1: [seg(4, '6', 0.76)], athlete_2: [seg(4, '6', 0.75)] },
+  7: { athlete_1: [seg(4, '6', 0.78)], athlete_2: [seg(4, '6', 0.77)] },
+  8: { athlete_1: [seg(2, '5', 0.68)], athlete_2: [seg(2, '5', 0.68)] },
+  9: { athlete_1: [seg(4, '5', 0.78)], athlete_2: [seg(4, '5', 0.77)] },
+  10: { athlete_1: [seg(4, '5', 0.80)], athlete_2: [seg(4, '5', 0.79)] },
+  11: { athlete_1: [seg(4, '4', 0.81)], athlete_2: [seg(4, '4', 0.80)] },
+  12: { athlete_1: [seg(2, '4', 0.70)], athlete_2: [seg(2, '4', 0.70)] },
+  13: { athlete_1: [seg(3, '4', 0.80)], athlete_2: [seg(3, '4', 0.80)] },
+  14: { athlete_1: [seg(3, '4', 0.82)], athlete_2: [seg(3, '4', 0.81)] },
+  15: { athlete_1: [seg(3, '3', 0.82)], athlete_2: [seg(3, '3', 0.82)] },
+  16: { athlete_1: [seg(2, '3', 0.72)], athlete_2: [seg(2, '3', 0.72)] },
+  17: { athlete_1: [seg(2, '3', 0.76)], athlete_2: [seg(2, '3', 0.76)] },
+  18: { athlete_1: [seg(2, '3', 0.72)], athlete_2: [seg(2, '3', 0.72)] },
+  19: { athlete_1: [seg(2, '2', 0.66)], athlete_2: [seg(2, '2', 0.66)] },
+};
+
+/**
+ * Важкий суворий підйом на біцепс (Тренування 1), відсотки від індивідуального Curl TM.
+ */
+const CURL_STRENGTH_PLAN: Record<number, PercentSegment[]> = {
+  1: [seg(4, '5', 0.78)],
+  2: [seg(4, '5', 0.80)],
+  3: [seg(4, '4', 0.82)],
+  4: [seg(2, '4', 0.70)],
+  5: [seg(4, '4', 0.82)],
+  6: [seg(4, '4', 0.84)],
+  7: [seg(4, '3', 0.86)],
+  8: [seg(2, '3', 0.72)],
+  9: [seg(1, '1', 0.90), seg(3, '3', 0.84)],
+  10: [seg(1, '1', 0.92), seg(3, '3', 0.86)],
+  11: [seg(1, '1', 0.94), seg(3, '3', 0.88)],
+  12: [seg(2, '3', 0.74)],
+  13: [seg(1, '1', 0.95), seg(3, '2', 0.89)],
+  14: [seg(1, '1', 0.97), seg(3, '2', 0.91)],
+  15: [seg(1, '1', 0.99), seg(3, '2', 0.92)],
+  16: [seg(2, '2', 0.74)],
+  17: [seg(1, '1', 0.95), seg(2, '2', 0.86)],
+  18: [seg(2, '2', 0.82)],
+  19: [seg(2, '2', 0.74)],
+};
+
+/**
+ * Об'ємний суворий підйом на біцепс (Тренування 4, перша вправа).
+ */
+const CURL_VOLUME_PLAN: Record<number, PercentSegment[]> = {
+  1: [seg(3, '7', 0.70)],
+  2: [seg(3, '7', 0.71)],
+  3: [seg(3, '7', 0.73)],
+  5: [seg(3, '6', 0.74)],
+  6: [seg(3, '6', 0.75)],
+  7: [seg(3, '6', 0.77)],
+  9: [seg(3, '6', 0.77)],
+  10: [seg(3, '6', 0.79)],
+  11: [seg(3, '6', 0.80)],
+  13: [seg(3, '5', 0.80)],
+  14: [seg(3, '5', 0.82)],
+  15: [seg(3, '5', 0.82)],
+  17: [seg(2, '5', 0.74)],
+  18: [seg(2, '5', 0.70)],
+  19: [seg(2, '3', 0.65)],
+};
+
+const CURL_CONTROL_PCT: Record<number, { pct: number; reps: string }> = {
+  4: { pct: 0.84, reps: '3' },
+  8: { pct: 0.86, reps: '3' },
+  12: { pct: 0.88, reps: '3' },
+  16: { pct: 0.90, reps: '2' },
+};
+
+function expandSegments(segments: PercentSegment[], tm: number, step: number): { reps: string; weight: number }[] {
+  return segments.flatMap(({ sets, reps, pct }) =>
+    Array.from({ length: sets }, () => ({
+      reps,
+      weight: Math.max(step * 4, roundToIncrement(tm * pct, step)),
+    })),
+  );
+}
+
+function buildDualBenchSets(
+  plan: DualBenchPlan,
+  maximums: ProgramMaximumsByAthlete,
+): PrescribedSet[] {
+  const a1 = expandSegments(plan.athlete_1, maximums.athlete_1.benchPressKg, 2.5);
+  const a2 = expandSegments(plan.athlete_2, maximums.athlete_2.benchPressKg, 2.5);
+  const maxLen = Math.max(a1.length, a2.length);
+  const sets: PrescribedSet[] = [];
+  for (let i = 0; i < maxLen; i += 1) {
+    const s1 = a1[i] ?? a1[a1.length - 1];
+    const s2 = a2[i] ?? a2[a2.length - 1];
+    const repsMatch = s1.reps === s2.reps;
+    sets.push({
+      reps: s1.reps,
+      ...(repsMatch ? {} : { athleteReps: { athlete_1: s1.reps, athlete_2: s2.reps } }),
+      athleteLoads: { athlete_1: s1.weight, athlete_2: s2.weight },
+      ...(i >= a2.length ? { isOptional: false } : {}),
+    });
+  }
+  return sets;
+}
+
+function buildCurlSets(
+  segments: PercentSegment[],
+  maximums: ProgramMaximumsByAthlete,
+): PrescribedSet[] {
+  const a1 = expandSegments(segments, maximums.athlete_1.strictCurlKg, 0.5);
+  const a2 = expandSegments(segments, maximums.athlete_2.strictCurlKg, 0.5);
+  return a1.map((s1, i) => ({
+    reps: s1.reps,
+    athleteLoads: { athlete_1: s1.weight, athlete_2: (a2[i] ?? s1).weight },
+  }));
+}
+
+function summarizeSegments(segments: PercentSegment[]): string {
+  return segments.map(({ sets, reps }) => `${sets}×${reps}`).join(' + ');
+}
 
 function repeatSets(
   count: number,
@@ -107,35 +227,22 @@ function repeatSets(
   }));
 }
 
-function benchSetPlan(segments: BenchSegment[], athlete2Reps?: string): PrescribedSet[] {
-  const workingSegment = segments.find((item) => item.reps !== '1') ?? segments[0];
-  const athlete2WorkingLoad = workingSegment?.loads.athlete_2;
-
-  return segments.flatMap(({ sets, reps, loads }) => {
-    const isVasylSingle = reps === '1' && Boolean(athlete2Reps);
-    const effectiveLoads: AthleteLoads = isVasylSingle && athlete2WorkingLoad !== undefined
-      ? { athlete_1: loads.athlete_1, athlete_2: athlete2WorkingLoad }
-      : loads;
-    return repeatSets(sets, reps, { athleteLoads: effectiveLoads }).map((set) => ({
-      ...set,
-      ...(athlete2Reps ? { athleteReps: { athlete_2: athlete2Reps } } : {}),
-    }));
-  });
-}
-
-function benchSummary(segments: BenchSegment[]): string {
-  return segments.map(({ sets, reps }) => `${sets}×${reps}`).join(' + ');
-}
-
-function curlSetPlan(plan: CurlPlan): PrescribedSet[] {
-  return repeatSets(plan.sets, plan.reps, { load: plan.load });
-}
-
 export function getPreparationSessionType(workoutType: PreparationWorkoutType): PreparationSessionType {
   if (workoutType === '1') return 'strength';
-  if (workoutType === '3') return 'volume';
+  if (workoutType === '3' || workoutType === '4') return 'volume';
   if (workoutType === 'competition') return 'competition';
   return 'technique';
+}
+
+function getPhaseLabel(week: number): string {
+  if (week <= 3) return 'Адаптація до змагальної паузи та техніки';
+  if (DELOAD_WEEKS.has(week)) return 'Розвантаження та контрольний підхід';
+  if (week <= 7) return 'Накопичення об’єму та сили';
+  if (week <= 11) return 'Силова фаза';
+  if (week <= 15) return 'Інтенсифікація та пікові ваги';
+  if (week <= 18) return 'Підведення (taper)';
+  if (week === 19) return 'Збереження свіжості перед стартом';
+  return 'Змагання або контрольна проходка';
 }
 
 function createWorkout(
@@ -143,6 +250,8 @@ function createWorkout(
   week: number,
   workoutType: PreparationWorkoutType,
   legExerciseId: LegExerciseId,
+  maximums: ProgramMaximumsByAthlete = DEFAULT_TRAINING_MAXIMUMS,
+  macrocycle = 1,
 ): TrainingWorkout {
   const exercisePrescriptions: Record<string, ExercisePrescription> = {};
   const exercises: Exercise[] = [];
@@ -154,6 +263,7 @@ function createWorkout(
     sets: PrescribedSet[],
     options: {
       note?: string;
+      athleteNotes?: Partial<Record<AthleteId, string>>;
       barbellTotalWeight?: boolean;
       loadUnit?: 'barbell_total' | 'per_dumbbell';
       isControlTest?: boolean;
@@ -163,44 +273,33 @@ function createWorkout(
     exercisePrescriptions[exerciseId] = { sets, ...options };
   }
 
-  function addBench(segments: BenchSegment[], note: string, athlete2Reps?: string) {
-    addExercise('bench_press_paused', benchSummary(segments), benchSetPlan(segments, athlete2Reps), {
-      note: `Усі повторення виконувати з повною змагальною паузою. ${note}`,
-      barbellTotalWeight: true,
-    });
-  }
-
-  function addStrictCurl(plan: CurlPlan, isControlTest = false) {
-    addExercise('strict_barbell_curl', `${plan.sets}×${plan.reps}`, curlSetPlan(plan), {
-      note: plan.note ?? 'Стіна, повне розгинання рук на старті, без допомоги ніг, стегон чи попереку.',
-      barbellTotalWeight: true,
-      ...(isControlTest ? { isControlTest: true } : {}),
-    });
-  }
-
   function addInclineBarbellPress() {
-    const sets = reduced ? 1 : 2;
+    const sets = reduced ? 2 : 3;
+    const w1 = calculateInclineBarbellWeight(maximums.athlete_1.benchPressKg);
+    const w2 = calculateInclineBarbellWeight(maximums.athlete_2.benchPressKg);
     addExercise(
       'incline_barbell_press_20_30',
-      `${sets}×8`,
-      repeatSets(sets, '8', { athleteLoads: { athlete_1: 60, athlete_2: 45 } }),
+      `${sets}×6–8`,
+      repeatSets(sets, '6–8', { athleteLoads: { athlete_1: w1, athlete_2: w2 } }),
       {
         loadUnit: 'barbell_total',
         barbellTotalWeight: true,
-        note: 'Лава 20–30°. Планова вага автоматично розрахована від індивідуального TM жиму; залишати 2–3 повторення в запасі.',
+        note: 'Лава 20–30°. Вага автоматично розрахована від 60% Bench TM; працюйте контрольовано із запасом 2 повторення.',
       },
     );
   }
 
   function addInclineDumbbellPress() {
-    const sets = reduced ? 1 : 2;
+    const sets = reduced ? 2 : 3;
+    const w1 = calculateInclineDumbbellWeight(maximums.athlete_1.benchPressKg);
+    const w2 = calculateInclineDumbbellWeight(maximums.athlete_2.benchPressKg);
     addExercise(
       'incline_dumbbell_press_20_30',
-      `${sets}×10`,
-      repeatSets(sets, '10', { athleteLoads: { athlete_1: 20, athlete_2: 15 } }),
+      `${sets}×8–10`,
+      repeatSets(sets, '8–10', { athleteLoads: { athlete_1: w1, athlete_2: w2 } }),
       {
         loadUnit: 'per_dumbbell',
-        note: 'Лава 20–30°. Планова вага вказана на одну гантель і автоматично розрахована від індивідуального TM жиму.',
+        note: 'Лава 20–30°. Вага вказана на одну гантель (21% Bench TM); залишайте 2 повторення в запасі.',
       },
     );
   }
@@ -210,166 +309,222 @@ function createWorkout(
   }
 
   function addCalfRaise() {
-    const sets = reduced ? 1 : 2;
-    addExercise('calf_machine', `${sets}×12–20`, repeatSets(sets, '12–20'));
+    const sets = reduced ? 2 : 3;
+    addExercise('calf_machine', `${sets}×12–15`, repeatSets(sets, '12–15'));
   }
 
   if (workoutType === 'competition') {
+    const benchA1 = roundToIncrement(maximums.athlete_1.benchPressKg * 1.015, 2.5);
+    const benchA2 = roundToIncrement(maximums.athlete_2.benchPressKg * 1.015, 2.5);
+    const curlA1 = roundToIncrement(maximums.athlete_1.strictCurlKg * 1.045, 0.5);
+    const curlA2 = roundToIncrement(maximums.athlete_2.strictCurlKg * 1.045, 0.5);
+    addExercise(
+      'bench_press_paused',
+      '1×1 проходка',
+      [{ reps: '1', athleteLoads: { athlete_1: benchA1, athlete_2: benchA2 } }],
+      {
+        note: 'Контрольна проходка або змагання з повною паузою. Впишіть фактично піднятий максимум; якщо ціль ще не досягнута — автоматично запуститься наступний цикл від нового TM.',
+        barbellTotalWeight: true,
+        isControlTest: true,
+      },
+    );
+    addExercise(
+      'strict_barbell_curl',
+      '1×1 проходка',
+      [{ reps: '1', athleteLoads: { athlete_1: curlA1, athlete_2: curlA2 } }],
+      {
+        note: 'Контрольна проходка або змагання біля стіни (УФНП). Впишіть фактично піднятий максимум.',
+        barbellTotalWeight: true,
+        isControlTest: true,
+      },
+    );
     return {
-      id: `training_v${PREPARATION_PROGRAM_VERSION}_${String(sequenceNumber).padStart(2, '0')}`,
+      id: `training_v${PREPARATION_PROGRAM_VERSION}_c${macrocycle}_${String(sequenceNumber).padStart(2, '0')}`,
       sequenceNumber,
-      cycleNumber: week,
+      cycleNumber: macrocycle,
       weekNumber: week,
       workoutType,
-      title: 'Змагальний день',
-      subtitle: `ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} ІЗ ${TOTAL_PROGRAM_SESSIONS} • ТИЖДЕНЬ 20`,
-      emphasis: 'Змагання або контрольний старт після підведення. Не виконувати звичайний тренувальний комплекс.',
-      approxMinutes: 40,
+      title: `Проходка / Змагальний день (Цикл ${macrocycle})`,
+      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} • ТИЖДЕНЬ 20`,
+      emphasis: 'Фіксуйте фактичні 1×1. Після завершення відкриється наступний цикл від вашого актуального TM.',
+      approxMinutes: 45,
       muscleGroupsText: 'Жим лежачи • Суворий підйом на біцепс',
       activeMuscles: ['chest', 'biceps'],
-      exercises: [],
-      exercisePrescriptions: {},
+      exercises,
+      exercisePrescriptions,
       isOptional: false,
     };
   }
 
   if (workoutType === '1') {
     if (DELOAD_WEEKS.has(week)) {
-      const loads = week === 4
-        ? { athlete_1: 65, athlete_2: 45 }
-        : week === 8
-          ? { athlete_1: 70, athlete_2: 50 }
-          : week === 12
-            ? { athlete_1: 75, athlete_2: 55 }
-            : { athlete_1: 80, athlete_2: 60 };
-      const controlSets = [
-        { reps: '3', athleteLoads: loads },
-        { reps: '3', athleteLoads: { athlete_1: loads.athlete_1 - 5, athlete_2: loads.athlete_2 - 5 } },
-        { reps: '3', athleteLoads: { athlete_1: loads.athlete_1 - 5, athlete_2: loads.athlete_2 - 5 } },
-      ];
-      addExercise('bench_press_paused', '1×3 контрольний + 1–2×3 легкі', controlSets, {
-        note: 'Контрольна трійка з повною змагальною паузою; не намагайтеся виконати четверте повторення. Другий і третій підходи легші.',
-        barbellTotalWeight: true,
-        isControlTest: true,
-      });
+      const ctrl = BENCH_CONTROL_PCT[week];
+      const topA1 = roundToIncrement(maximums.athlete_1.benchPressKg * ctrl.top, 2.5);
+      const topA2 = roundToIncrement(maximums.athlete_2.benchPressKg * ctrl.top, 2.5);
+      const backA1 = roundToIncrement(maximums.athlete_1.benchPressKg * ctrl.backoff, 2.5);
+      const backA2 = roundToIncrement(maximums.athlete_2.benchPressKg * ctrl.backoff, 2.5);
+      addExercise(
+        'bench_press_paused',
+        `1×${ctrl.reps} контрольний + 2×${ctrl.reps} легкі`,
+        [
+          { reps: ctrl.reps, athleteLoads: { athlete_1: topA1, athlete_2: topA2 } },
+          { reps: ctrl.reps, athleteLoads: { athlete_1: backA1, athlete_2: backA2 } },
+          { reps: ctrl.reps, athleteLoads: { athlete_1: backA1, athlete_2: backA2 } },
+        ],
+        {
+          note: `Контрольний підхід на ${ctrl.reps} чистих повторення з повною змагальною паузою (без додаткового повторення). Якщо розминка важка — зменште вагу.`,
+          barbellTotalWeight: true,
+          isControlTest: true,
+        },
+      );
     } else {
-      const bench = BENCH_STRENGTH[week - 1] ?? [];
-      addBench(
-        bench,
-        'Використовувати страхувальника або налаштовані упори.',
-        week >= 19 ? '3' : week >= 17 ? '4-6' : '6-8',
+      const plan = BENCH_STRENGTH_PLAN[week];
+      addExercise(
+        'bench_press_paused',
+        summarizeSegments(plan.athlete_1),
+        buildDualBenchSets(plan, maximums),
+        {
+          note: 'Усі повторення з повною змагальною паузою на грудях. Використовуйте страхувальника або упори; відпочинок 3–4 хв.',
+          barbellTotalWeight: true,
+        },
       );
     }
 
     addInclineBarbellPress();
-    addStrictCurl(CURL_STRENGTH[week] ?? { sets: 1, reps: '4-6', load: 20 });
+
+    const curlPlan = CURL_STRENGTH_PLAN[week];
+    addExercise(
+      'strict_barbell_curl',
+      summarizeSegments(curlPlan),
+      buildCurlSets(curlPlan, maximums),
+      {
+        note: DELOAD_WEEKS.has(week)
+          ? 'Легка робота на біцепс без відмови; контрольний підхід на біцепс — у тренуванні 4.'
+          : 'Важкий суворий біцепс за правилами УФНП: плечі та сідниці біля стіни, повне розгинання рук, без ривків.',
+        barbellTotalWeight: true,
+      },
+    );
+
     const chinupSets = reduced ? 2 : 3;
-    addExercise('chinups_supinated', `${chinupSets}×5–8`, repeatSets(chinupSets, '5–8'), {
-      note: 'Якщо повні повторення не виходять, замінити вертикальною тягою зворотним хватом — 2–3×8–12.',
+    addExercise('chinups_supinated', `${chinupSets}×6–8`, repeatSets(chinupSets, '6–8'), {
+      note: 'Якщо повні повторення не виходять, замінити вертикальною тягою зворотним хватом — 3×8–12.',
     });
   } else if (workoutType === '2') {
     addLegExercise(
-      reduced ? 1 : 2,
-      '8–12',
-      'Жим ногами або спліт-присідання. Чергувати лише після фактично завершеної вправи на ноги.',
+      reduced ? 2 : 3,
+      '8–10',
+      'Жим ногами або спліт-присідання. Чергується автоматично після кожної завершеної сесії ніг.',
     );
     const deadliftSets = reduced ? 1 : 2;
-    addExercise('light_deadlift', `${deadliftSets}×5–8`, repeatSets(deadliftSets, '5–8'), {
-      note: 'Гиря 24 кг або два диски по 20 кг (по одному в кожній руці), лише за надійного хвату. Без відмови; залишати 2–3 повторення в запасі.',
+    addExercise('light_deadlift', `${deadliftSets}×5–6`, repeatSets(deadliftSets, '5–6'), {
+      note: 'Гиря 24 кг або два диски по 20 кг (по одному в кожній руці). Технічна робота, залишати 2–3 повторення в запасі.',
     });
     const plankSets = reduced ? 1 : 2;
-    addExercise('side_plank', `${plankSets}×20–40 с на сторону`, repeatSets(plankSets, '20–40 с на сторону'));
+    addExercise('side_plank', `${plankSets}×30–40 с на сторону`, repeatSets(plankSets, '30–40 с на сторону'));
     addCalfRaise();
   } else if (workoutType === '3') {
-    const volume = BENCH_VOLUME[week - 1] ?? [];
-    const reducedVolume = reduced
-      ? volume.map((item) => ({ ...item, sets: Math.min(item.sets, 2) }))
-      : volume;
-    addBench(
-      reducedVolume,
-      'Об’ємний жим із повною паузою; за потреби знизити вагу наступних підходів на 2,5–5%.',
-      week >= 17 ? '6' : '8-10',
+    const plan = BENCH_VOLUME_PLAN[week];
+    addExercise(
+      'bench_press_paused',
+      summarizeSegments(plan.athlete_1),
+      buildDualBenchSets(plan, maximums),
+      {
+        note: 'Об’ємний жим із повною паузою. Фокус на стабільну траєкторію та вибуховий зрив; за потреби знизьте вагу наступних підходів на 2,5–5%.',
+        barbellTotalWeight: true,
+      },
     );
     addInclineDumbbellPress();
-    const tricepsSets = reduced ? 1 : 2;
-    addExercise('french_press', `${tricepsSets}×10–12`, repeatSets(tricepsSets, '10–12'), {
-      note: 'Контрольовано, без відмови. За дискомфорту в ліктях замінити легким розгинанням руки з гантеллю — 2×12–15.',
+    const tricepsSets = reduced ? 2 : 3;
+    addExercise('french_press', `${tricepsSets}×8–12`, repeatSets(tricepsSets, '8–12'), {
+      note: 'Робота на трицепс для потужного локауту в жимі. За дискомфорту в ліктях — розгинання руки з гантеллю 3×12–15.',
     });
-    const lateralSets = reduced ? 1 : 2;
-    addExercise('lateral_raises', `${lateralSets}×12–20`, repeatSets(lateralSets, '12–20'), {
-      note: 'Помірна вага, без розгойдування.',
+    const lateralSets = reduced ? 2 : 3;
+    addExercise('lateral_raises', `${lateralSets}×12–18`, repeatSets(lateralSets, '12–18'), {
+      note: 'Помірна вага, без розгойдування — підтримка середньої дельти.',
     });
   } else if (workoutType === '4') {
     if (DELOAD_WEEKS.has(week)) {
-      addStrictCurl({
-        sets: 1,
-        reps: '3',
-        load: 25,
-        note: 'Контрольна трійка замість лавки Скотта: стіна, повне розгинання рук, без допомоги ніг, стегон чи попереку. Не намагайтеся виконати четверте повторення.',
-      }, true);
+      const ctrl = CURL_CONTROL_PCT[week];
+      const w1 = roundToIncrement(maximums.athlete_1.strictCurlKg * ctrl.pct, 0.5);
+      const w2 = roundToIncrement(maximums.athlete_2.strictCurlKg * ctrl.pct, 0.5);
+      addExercise(
+        'strict_barbell_curl',
+        `1×${ctrl.reps} контрольний`,
+        [{ reps: ctrl.reps, athleteLoads: { athlete_1: w1, athlete_2: w2 } }],
+        {
+          note: `Контрольний підхід на ${ctrl.reps} чистих повторення біля стіни (УФНП) першою вправою. Без 4-го повторення.`,
+          barbellTotalWeight: true,
+          isControlTest: true,
+        },
+      );
+    } else {
+      const curlVol = CURL_VOLUME_PLAN[week];
+      addExercise(
+        'strict_barbell_curl',
+        summarizeSegments(curlVol),
+        buildCurlSets(curlVol, maximums),
+        {
+          note: 'Другий суворий біцепс у циклі (об’єм і техніка). Плечі й сідниці біля стіни, пауза внизу, повний контроль.',
+          barbellTotalWeight: true,
+        },
+      );
     }
     const pullupSets = reduced ? 2 : 3;
-    addExercise('pullups', `${pullupSets}×4–8`, repeatSets(pullupSets, '4–8'), {
-      note: 'Якщо повторень недостатньо, використовувати вертикальну тягу прямим хватом — 3×8–12.',
+    addExercise('pullups', `${pullupSets}×5–8`, repeatSets(pullupSets, '5–8'), {
+      note: 'Якщо повторень недостатньо — вертикальна тяга прямим хватом 3×8–12.',
     });
     const rowSets = reduced ? 2 : 3;
     addExercise('chest_supported_row', `${rowSets}×8–12`, repeatSets(rowSets, '8–12'), {
-      note: 'Тяга гантелей із грудьми на похилій лавці; не розгойдувати тулуб.',
+      note: 'Тяга гантелей із грудьми на похилій лавці — укріплює верх спини для жорсткого мосту в жимі.',
     });
-    if (!DELOAD_WEEKS.has(week)) {
-      const curlSets = reduced ? 1 : 2;
-      addExercise('preacher_curl', `${curlSets}×10–12`, repeatSets(curlSets, '10–12'), {
-        note: 'Помірна ізоляційна робота на біцепс, не до відмови; не замінює суворий підйом штанги.',
-      });
-    }
-    const rearDeltSets = reduced ? 1 : 2;
-    addExercise('rear_delt_fly', `${rearDeltSets}×12–20`, repeatSets(rearDeltSets, '12–20'));
+    const rearDeltSets = reduced ? 2 : 3;
+    addExercise('rear_delt_fly', `${rearDeltSets}×12–18`, repeatSets(rearDeltSets, '12–18'), {
+      note: 'Акцент на задню дельту для балансу та здоров’я плечових суглобів.',
+    });
   } else {
     addLegExercise(
-      reduced ? 1 : 2,
+      reduced ? 2 : 3,
       '10–12',
-      'Жим ногами або спліт-присідання — наступний фактично виконаний варіант чергування.',
+      'Наступний варіант чергування ніг після тренування 2.',
     );
-    const backExtensionSets = reduced ? 1 : 2;
+    const backExtensionSets = reduced ? 2 : 3;
     addExercise('hyperextension', `${backExtensionSets}×10–12`, repeatSets(backExtensionSets, '10–12'), {
-      note: 'Без додаткової ваги, контрольовано, без ривків і перерозгинання; залишати щонайменше 48 годин після легкої станової тяги.',
+      note: 'Без додаткової ваги, нейтральна спина, без перерозгинання.',
     });
     addCalfRaise();
-    const absSets = reduced ? 1 : 2;
+    const absSets = reduced ? 2 : 3;
     addExercise('situp_bench', `${absSets}×12–15`, repeatSets(absSets, '12–15'), {
       note: 'Контрольовано, без ривків.',
     });
   }
 
   const names: Record<Exclude<PreparationWorkoutType, 'competition'>, string> = {
-    '1': 'Силовий жим і суворий біцепс',
+    '1': 'Силовий жим і важкий біцепс',
     '2': 'Ноги, легка станова та корпус',
-    '3': 'Об’ємний жим і трицепс',
-    '4': 'Спина та біцепс на лавці Скотта',
+    '3': 'Об’ємний жим, трицепс і дельта',
+    '4': 'Об’ємний біцепс і спина',
     '5': 'Ноги, гіперекстензія та корпус',
   };
   const muscles: Record<Exclude<PreparationWorkoutType, 'competition'>, string> = {
     '1': 'Груди • Біцепс • Спина',
     '2': 'Ноги • Задній ланцюг • Корпус • Литки',
-    '3': 'Груди • Трицепс • Дельти',
-    '4': 'Спина • Біцепс • Задні дельти',
+    '3': 'Груди • Трицепс • Середня дельта',
+    '4': 'Біцепс • Спина • Задня дельта',
     '5': 'Ноги • Задній ланцюг • Корпус • Литки',
   };
   const title = names[workoutType];
 
   return {
-    id: `training_v${PREPARATION_PROGRAM_VERSION}_${String(sequenceNumber).padStart(2, '0')}`,
+    id: macrocycle === 1
+      ? `training_v${PREPARATION_PROGRAM_VERSION}_${String(sequenceNumber).padStart(2, '0')}`
+      : `training_v${PREPARATION_PROGRAM_VERSION}_c${macrocycle}_${String(sequenceNumber).padStart(2, '0')}`,
     sequenceNumber,
-    cycleNumber: week,
+    cycleNumber: macrocycle,
     weekNumber: week,
     workoutType,
     title: reduced ? `${title} — полегшено` : title,
-    subtitle: `ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} ІЗ ${TOTAL_PROGRAM_SESSIONS} • ТИЖДЕНЬ ${week}`,
-    emphasis: week >= 17
-      ? 'Передзмагальний період: зменшений обсяг, без відмови та без надолужування пропусків.'
-      : DELOAD_WEEKS.has(week)
-        ? 'Розвантажувальний тиждень: контрольні підходи виконувати лише за стабільної техніки та належного самопочуття.'
-        : title,
+    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} • ТИЖДЕНЬ ${week}`,
+    emphasis: getPhaseLabel(week),
     approxMinutes: 45,
     muscleGroupsText: muscles[workoutType],
     activeMuscles: [...new Set(exercises.flatMap((exercise) => [exercise.primaryMuscle, ...exercise.secondaryMuscles]))],
@@ -377,7 +532,7 @@ function createWorkout(
     exercisePrescriptions,
     isOptional: false,
     cycleVariationNotice:
-      'Послідовність тренувань 1→2→3→4→5 не прив’язана до днів тижня. Після 2–3 послідовних тренувальних днів рекомендується день відпочинку; він не змінює чергу. За болю, незвичної втоми або погіршення розминки відпочити.',
+      'Програма триває безперервно доки не будуть виконані фактичні цілі по жиму та біцепсу. Після 2–3 тренувальних днів поспіль рекомендується день відпочинку.',
   };
 }
 
@@ -404,39 +559,31 @@ if (PREPARATION_PROGRAM.length !== TOTAL_PROGRAM_SESSIONS) {
 export function getPreparationWorkout(
   sequenceNumber: number,
   legExerciseId?: LegExerciseId,
+  maximums?: ProgramMaximumsByAthlete,
+  macrocycle = 1,
 ): TrainingWorkout {
-  const workout = PREPARATION_PROGRAM[sequenceNumber - 1];
-  if (!workout) {
+  const normalizedSeq = ((sequenceNumber - 1) % TOTAL_PROGRAM_SESSIONS + TOTAL_PROGRAM_SESSIONS) % TOTAL_PROGRAM_SESSIONS + 1;
+  const baseWorkout = PREPARATION_PROGRAM[normalizedSeq - 1];
+  if (!baseWorkout) {
     throw new RangeError(`Невідомий номер тренування: ${sequenceNumber}.`);
   }
-  if (!legExerciseId || (workout.workoutType !== '2' && workout.workoutType !== '5')) {
-    return workout;
+  const effectiveLegId: LegExerciseId =
+    legExerciseId && (baseWorkout.workoutType === '2' || baseWorkout.workoutType === '5')
+      ? legExerciseId
+      : (baseWorkout.exercises.find((e) => e.id === 'leg_press' || e.id === 'split_squat')?.id as LegExerciseId | undefined) ?? 'leg_press';
+
+  if (!maximums && macrocycle === 1) {
+    if (!legExerciseId || (baseWorkout.workoutType !== '2' && baseWorkout.workoutType !== '5')) {
+      return baseWorkout;
+    }
   }
 
-  const existingLegExercise = workout.exercises.find((exercise) =>
-    LEG_EXERCISE_IDS.some((id) => id === exercise.id),
+  return createWorkout(
+    normalizedSeq,
+    baseWorkout.weekNumber,
+    baseWorkout.workoutType,
+    effectiveLegId,
+    maximums ?? DEFAULT_TRAINING_MAXIMUMS,
+    Math.max(1, Math.trunc(macrocycle)),
   );
-  if (!existingLegExercise || existingLegExercise.id === legExerciseId) {
-    return workout;
-  }
-  const {
-    [existingLegExercise.id]: previousLegPrescription,
-    ...remainingPrescriptions
-  } = workout.exercisePrescriptions;
-  if (!previousLegPrescription) {
-    return workout;
-  }
-
-  return {
-    ...workout,
-    exercises: workout.exercises.map((exercise) =>
-      exercise.id === existingLegExercise.id
-        ? { ...EXERCISE_LIBRARY[legExerciseId], sets: exercise.sets, reps: exercise.reps }
-        : exercise,
-    ),
-    exercisePrescriptions: {
-      ...remainingPrescriptions,
-      [legExerciseId]: previousLegPrescription,
-    },
-  };
 }

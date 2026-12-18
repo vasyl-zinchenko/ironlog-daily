@@ -4,7 +4,14 @@ import ProgressPanel from '../components/workout/ProgressPanel.vue';
 import { usePreparationProgram } from '../composables/usePreparationProgram';
 
 const emit = defineEmits<{ (event: 'back'): void }>();
-const { selectedAthlete, exerciseLogs, targetCategories, setTargetCategory } = usePreparationProgram();
+const {
+  selectedAthlete,
+  exerciseLogs,
+  trainingMaximums,
+  setTrainingMaximum,
+  targetCategories,
+  setTargetCategory,
+} = usePreparationProgram();
 const athleteName = computed(() =>
   selectedAthlete.value === 'athlete_1' ? 'Василь' : 'Роман',
 );
@@ -35,7 +42,9 @@ const athleteName = computed(() =>
     <ProgressPanel
       :athlete-id="selectedAthlete"
       :logs="exerciseLogs"
+      :training-maximums="trainingMaximums"
       :target-categories="targetCategories"
+      @update-tm="(field, valueKg) => setTrainingMaximum(selectedAthlete, field, valueKg)"
       @update-category="(field, category) => setTargetCategory(selectedAthlete, field, category)"
     />
   </main>
