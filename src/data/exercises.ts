@@ -54,6 +54,23 @@ const SUPPLEMENTAL_EXERCISES: Record<string, Exercise> = {
     ],
     illustrationId: 'strict_barbell_curl',
   }),
+  dumbbell_biceps_curl: createSupplementalExercise({
+    id: 'dumbbell_biceps_curl',
+    name: 'Згинання рук із гантелями на біцепс (із супінацією)',
+    targetMusclesText: 'Двоголовий м’яз плеча (біцепс), плечовий м’яз',
+    primaryMuscle: 'biceps',
+    secondaryMuscles: [],
+    equipment: 'Пара гантелей',
+    instruction: 'Станьте або сядьте прямо, лікті притиснуті до боків. Піднімайте гантелі, плавно розвертаючи долоні догори (супінація), без розгойдування корпусу.',
+    cues: ['Тримайте лікті нерухомо біля тулуба.', 'Повністю розгинайте руки внизу без ривка.', 'Опускайте гантелі під контролем за 2 секунди.'],
+    focus: 'Рівномірний розвиток обох рук та пікове скорочення біцепса.',
+    commonMistakes: ['Закидання гантелей інерцією спини.', 'Винесення ліктів далеко вперед.'],
+    alternatives: [
+      { name: 'Молоткові згинання з гантелями', equipment: 'Пара гантелей', reason: 'Нейтральний хват знімає навантаження із зап’ясть.' },
+      { name: 'Згинання рук у тренажері для біцепса', equipment: 'Тренажер', reason: 'Фіксує плечі для ізольованого руху.' },
+    ],
+    illustrationId: 'hammer_curls',
+  }),
   lat_pulldown: createSupplementalExercise({
     id: 'lat_pulldown',
     name: 'Вертикальна тяга тренажера',

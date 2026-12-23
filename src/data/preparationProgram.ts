@@ -55,6 +55,14 @@ export function calculateInclineDumbbellWeight(benchTm: number): number {
   return Math.max(5, Math.round((benchTm * 0.21) / 2.5) * 2.5);
 }
 
+export function calculateHammerCurlDumbbellWeight(curlTm: number): number {
+  return Math.max(5, Math.round((curlTm * 0.34) / 2.5) * 2.5);
+}
+
+export function calculateDumbbellCurlWeight(curlTm: number): number {
+  return Math.max(5, Math.round((curlTm * 0.28) / 2.5) * 2.5);
+}
+
 const seg = (sets: number, reps: string, pct: number): PercentSegment => ({ sets, reps, pct });
 
 /**
@@ -313,6 +321,28 @@ function createWorkout(
     addExercise('calf_machine', `${sets}×12–15`, repeatSets(sets, '12–15'));
   }
 
+  function addDumbbellBicepsAccessory(variant: 'hammer_curls' | 'dumbbell_biceps_curl') {
+    const sets = reduced ? 2 : 3;
+    const isHammer = variant === 'hammer_curls';
+    const w1 = isHammer
+      ? calculateHammerCurlDumbbellWeight(maximums.athlete_1.strictCurlKg)
+      : calculateDumbbellCurlWeight(maximums.athlete_1.strictCurlKg);
+    const w2 = isHammer
+      ? calculateHammerCurlDumbbellWeight(maximums.athlete_2.strictCurlKg)
+      : calculateDumbbellCurlWeight(maximums.athlete_2.strictCurlKg);
+    addExercise(
+      variant,
+      `${sets}×10–12`,
+      repeatSets(sets, '10–12', { athleteLoads: { athlete_1: w1, athlete_2: w2 } }),
+      {
+        loadUnit: 'per_dumbbell',
+        note: isHammer
+          ? 'Вага вказана на одну гантель (авто від TM біцепса). Нейтральний хват — укріплює брахіаліс, передпліччя та лікті для суворого підйому.'
+          : 'Вага вказана на одну гантель (авто від TM біцепса). Плавна супінація без розгойдування — вирівнює силу обох рук.',
+      },
+    );
+  }
+
   if (workoutType === 'competition') {
     const benchA1 = roundToIncrement(maximums.athlete_1.benchPressKg * 1.015, 2.5);
     const benchA2 = roundToIncrement(maximums.athlete_2.benchPressKg * 1.015, 2.5);
@@ -399,11 +429,14 @@ function createWorkout(
       buildCurlSets(curlPlan, maximums),
       {
         note: DELOAD_WEEKS.has(week)
-          ? 'Легка робота на біцепс без відмови; контрольний підхід на біцепс — у тренуванні 4.'
-          : 'Важкий суворий біцепс за правилами УФНП: плечі та сідниці біля стіни, повне розгинання рук, без ривків.',
+          ? 'Легка робота зі штангою без відмови; контрольний підхід на біцепс — у тренуванні 4.'
+          : 'Важкий суворий біцепс зі штангою (УФНП): плечі та сідниці біля стіни, повне розгинання рук, без ривків.',
         barbellTotalWeight: true,
       },
     );
+
+    // Чергування допоміжного біцепса гантелями: непарні тижні — молоти, парні — гантелі з супінацією
+    addDumbbellBicepsAccessory(week % 2 === 1 ? 'hammer_curls' : 'dumbbell_biceps_curl');
 
     const chinupSets = reduced ? 2 : 3;
     addExercise('chinups_supinated', `${chinupSets}×6–8`, repeatSets(chinupSets, '6–8'), {
@@ -419,8 +452,10 @@ function createWorkout(
     addExercise('light_deadlift', `${deadliftSets}×5–6`, repeatSets(deadliftSets, '5–6'), {
       note: 'Гиря 24 кг або два диски по 20 кг (по одному в кожній руці). Технічна робота, залишати 2–3 повторення в запасі.',
     });
-    const plankSets = reduced ? 1 : 2;
-    addExercise('side_plank', `${plankSets}×30–40 с на сторону`, repeatSets(plankSets, '30–40 с на сторону'));
+    const gluteSets = reduced ? 1 : 2;
+    addExercise('glute_bridge', `${gluteSets}×12–15`, repeatSets(gluteSets, '12–15'), {
+      note: 'Спокійне укріплення сідниць і задньої поверхні стегна для стабільного упору ніг у жимі.',
+    });
     addCalfRaise();
   } else if (workoutType === '3') {
     const plan = BENCH_VOLUME_PLAN[week];
@@ -477,6 +512,8 @@ function createWorkout(
     addExercise('chest_supported_row', `${rowSets}×8–12`, repeatSets(rowSets, '8–12'), {
       note: 'Тяга гантелей із грудьми на похилій лавці — укріплює верх спини для жорсткого мосту в жимі.',
     });
+    // Протилежний варіант допоміжного біцепса гантелями (чергується з тренуванням 1)
+    addDumbbellBicepsAccessory(week % 2 === 1 ? 'dumbbell_biceps_curl' : 'hammer_curls');
     const rearDeltSets = reduced ? 2 : 3;
     addExercise('rear_delt_fly', `${rearDeltSets}×12–18`, repeatSets(rearDeltSets, '12–18'), {
       note: 'Акцент на задню дельту для балансу та здоров’я плечових суглобів.',
@@ -500,16 +537,16 @@ function createWorkout(
 
   const names: Record<Exclude<PreparationWorkoutType, 'competition'>, string> = {
     '1': 'Силовий жим і важкий біцепс',
-    '2': 'Ноги, легка станова та корпус',
+    '2': 'Ноги, легка станова та литки',
     '3': 'Об’ємний жим, трицепс і дельта',
     '4': 'Об’ємний біцепс і спина',
     '5': 'Ноги, гіперекстензія та корпус',
   };
   const muscles: Record<Exclude<PreparationWorkoutType, 'competition'>, string> = {
-    '1': 'Груди • Біцепс • Спина',
-    '2': 'Ноги • Задній ланцюг • Корпус • Литки',
+    '1': 'Груди • Біцепс • Брахіаліс • Спина',
+    '2': 'Ноги • Сідниці • Задній ланцюг • Литки',
     '3': 'Груди • Трицепс • Середня дельта',
-    '4': 'Біцепс • Спина • Задня дельта',
+    '4': 'Біцепс • Брахіаліс • Спина • Задня дельта',
     '5': 'Ноги • Задній ланцюг • Корпус • Литки',
   };
   const title = names[workoutType];
