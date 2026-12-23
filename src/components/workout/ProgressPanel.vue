@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Chart,
+  LineController,
   CategoryScale,
   LinearScale,
   PointElement,
@@ -18,7 +19,7 @@ import {
   getSessionVolumeAnalytics,
 } from '../../composables/progressAnalytics';
 
-Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
+Chart.register(LineController, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
 const props = defineProps<{
   athleteId: AthleteId;
@@ -147,6 +148,9 @@ function renderCharts() {
             data: points.map((point) => metric === 'e1rm' ? point.e1rm ?? null : point.volume),
             borderColor: color,
             backgroundColor: color,
+            borderWidth: 2.5,
+            pointRadius: 5,
+            pointHoverRadius: 7,
             tension: 0.25,
             spanGaps: false,
           }],
@@ -238,16 +242,18 @@ function initializeBaseline(
   }
 }
 
-watch(() => [props.logs, props.athleteId], () => {
+watch(() => [props.logs, props.athleteId], async () => {
   loadBaselines();
   initializeBaseline(benchPoints.value, 'bench_press_paused');
   initializeBaseline(curlPoints.value, 'strict_barbell_curl');
+  await nextTick();
   renderCharts();
 }, { deep: true });
-onMounted(() => {
+onMounted(async () => {
   loadBaselines();
   initializeBaseline(benchPoints.value, 'bench_press_paused');
   initializeBaseline(curlPoints.value, 'strict_barbell_curl');
+  await nextTick();
   renderCharts();
 });
 onUnmounted(() => {
@@ -344,10 +350,26 @@ onUnmounted(() => {
       <article><strong>Останнє тренування з даними</strong><span>{{ lastTrainingDate ?? 'Немає даних' }}</span></article>
     </div>
     <div class="chart-grid">
-      <article><h4>Жим із паузою — розрахунковий максимум (e1RM)</h4><div class="chart-box"><canvas ref="benchE1rmCanvas"></canvas></div></article>
-      <article><h4>Суворий біцепс — розрахунковий максимум (e1RM)</h4><div class="chart-box"><canvas ref="curlE1rmCanvas"></canvas></div></article>
-      <article><h4>Жим із паузою — тоннаж</h4><div class="chart-box"><canvas ref="benchVolumeCanvas"></canvas></div></article>
-      <article><h4>Суворий біцепс — тоннаж</h4><div class="chart-box"><canvas ref="curlVolumeCanvas"></canvas></div></article>
+      <article class="chart-card">
+        <h4>Жим із паузою — розрахунковий максимум (e1RM)</h4>
+        <div v-if="benchPoints.length > 0" class="chart-box"><canvas ref="benchE1rmCanvas"></canvas></div>
+        <p v-else class="chart-empty">Ще немає записаних даних</p>
+      </article>
+      <article class="chart-card">
+        <h4>Суворий біцепс — розрахунковий максимум (e1RM)</h4>
+        <div v-if="curlPoints.length > 0" class="chart-box"><canvas ref="curlE1rmCanvas"></canvas></div>
+        <p v-else class="chart-empty">Ще немає записаних даних</p>
+      </article>
+      <article class="chart-card">
+        <h4>Жим із паузою — тоннаж</h4>
+        <div v-if="benchVolumePoints.length > 0" class="chart-box"><canvas ref="benchVolumeCanvas"></canvas></div>
+        <p v-else class="chart-empty">Ще немає записаних даних</p>
+      </article>
+      <article class="chart-card">
+        <h4>Суворий біцепс — тоннаж</h4>
+        <div v-if="curlVolumePoints.length > 0" class="chart-box"><canvas ref="curlVolumeCanvas"></canvas></div>
+        <p v-else class="chart-empty">Ще немає записаних даних</p>
+      </article>
     </div>
   </section>
 </template>
@@ -369,8 +391,9 @@ onUnmounted(() => {
 .summary-grid span { margin-top: 3px; font-size: 0.78rem; }
 .summary-grid progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
 .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.chart-grid article { min-width: 0; }
-.chart-grid h4 { margin: 0 0 6px; font-size: 0.76rem; }
-.chart-box { height: 220px; }
+.chart-card { min-width: 0; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--card-bg); }
+.chart-grid h4 { margin: 0 0 8px; font-size: 0.76rem; }
+.chart-box { position: relative; height: 220px; }
+.chart-empty { margin: 0; padding: 18px 8px; text-align: center; font-size: 0.76rem; color: var(--text-muted); }
 @media (max-width: 700px) { .summary-grid, .chart-grid, .category-controls, .tm-controls { grid-template-columns: 1fr; } }
 </style>

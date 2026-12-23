@@ -452,9 +452,9 @@ function createWorkout(
     addExercise('light_deadlift', `${deadliftSets}×5–6`, repeatSets(deadliftSets, '5–6'), {
       note: 'Гиря 24 кг або два диски по 20 кг (по одному в кожній руці). Технічна робота, залишати 2–3 повторення в запасі.',
     });
-    const gluteSets = reduced ? 1 : 2;
-    addExercise('glute_bridge', `${gluteSets}×12–15`, repeatSets(gluteSets, '12–15'), {
-      note: 'Спокійне укріплення сідниць і задньої поверхні стегна для стабільного упору ніг у жимі.',
+    const absSets = reduced ? 2 : 3;
+    addExercise('situp_bench', `${absSets}×12–15`, repeatSets(absSets, '12–15'), {
+      note: 'Контрольовано, без ривків.',
     });
     addCalfRaise();
   } else if (workoutType === '3') {
@@ -537,14 +537,14 @@ function createWorkout(
 
   const names: Record<Exclude<PreparationWorkoutType, 'competition'>, string> = {
     '1': 'Силовий жим і важкий біцепс',
-    '2': 'Ноги, легка станова та литки',
+    '2': 'Ноги, легка станова, прес і литки',
     '3': 'Об’ємний жим, трицепс і дельта',
     '4': 'Об’ємний біцепс і спина',
     '5': 'Ноги, гіперекстензія та корпус',
   };
   const muscles: Record<Exclude<PreparationWorkoutType, 'competition'>, string> = {
     '1': 'Груди • Біцепс • Брахіаліс • Спина',
-    '2': 'Ноги • Сідниці • Задній ланцюг • Литки',
+    '2': 'Ноги • Задній ланцюг • Прес • Литки',
     '3': 'Груди • Трицепс • Середня дельта',
     '4': 'Біцепс • Брахіаліс • Спина • Задня дельта',
     '5': 'Ноги • Задній ланцюг • Корпус • Литки',
