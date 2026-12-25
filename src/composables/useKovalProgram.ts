@@ -68,6 +68,7 @@ export function useKovalProgram() {
   const formattedProgramNumber = computed(() =>
     String(currentProgram.value.sequenceNumber).padStart(2, '0'),
   );
+  const canGoBack = computed(() => currentIndex.value > 0 || macrocycle.value > 1);
 
   const todayDateInfo = computed(() => formatUkrainianDate(new Date()));
 
@@ -273,6 +274,24 @@ export function useKovalProgram() {
     showNotification(extraNote ? `${baseMsg} ${extraNote}` : baseMsg);
   }
 
+  function goToPreviousWorkout() {
+    if (!canGoBack.value) return;
+    if (currentIndex.value > 0) {
+      currentIndex.value -= 1;
+    } else if (macrocycle.value > 1) {
+      macrocycle.value -= 1;
+      currentIndex.value = KOVAL_SESSIONS_PER_CYCLE - 1;
+    }
+
+    isTransitioning.value = true;
+    if (transitionTimer) clearTimeout(transitionTimer);
+    transitionTimer = setTimeout(() => {
+      isTransitioning.value = false;
+    }, 350);
+
+    showNotification(`Повернулися до тренування ${String(currentProgram.value.sequenceNumber).padStart(2, '0')} (Цикл ${macrocycle.value}).`);
+  }
+
   watch([macrocycle, currentIndex, history, exerciseLogs, trainingMaximums], saveState, { deep: true, flush: 'sync' });
 
   onMounted(loadState);
@@ -303,5 +322,7 @@ export function useKovalProgram() {
     markWorkoutStarted,
     setSessionStatus,
     finishWorkout,
+    canGoBack,
+    goToPreviousWorkout,
   };
 }

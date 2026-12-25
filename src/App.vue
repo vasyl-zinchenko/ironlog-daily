@@ -38,6 +38,8 @@ const {
   markWorkoutStarted,
   finishWorkout,
   skipWorkout,
+  canGoBack,
+  goToPreviousWorkout,
   recordExerciseLog,
   getTrainingMaximum,
   setTrainingMaximum,
@@ -323,6 +325,14 @@ function handleSkipWorkout() {
   localStorage.removeItem(DRAFT_STORAGE_KEY);
 }
 
+function handleGoToPreviousWorkout() {
+  if (!canGoBack.value) return;
+  actualSetsByAthlete.value = { athlete_1: {}, athlete_2: {} };
+  completedExercisesByAthlete.value = { athlete_1: {}, athlete_2: {} };
+  localStorage.removeItem(DRAFT_STORAGE_KEY);
+  goToPreviousWorkout();
+}
+
 </script>
 
 <template>
@@ -446,8 +456,10 @@ function handleSkipWorkout() {
               : 'Заповніть фактичні підходи цільових вправ або завершіть сесію без записів.'"
             :can-skip="currentProgram.isOptional"
             skip-label="ПРОПУСТИТИ ТРЕНУВАННЯ"
+            :can-go-back="canGoBack"
             @finish="openFinishDayModal"
             @skip="handleSkipWorkout"
+            @go-back="handleGoToPreviousWorkout"
           />
         </div>
       </transition>

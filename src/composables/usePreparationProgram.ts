@@ -409,6 +409,7 @@ export function usePreparationProgram() {
   const currentStatus = computed<WorkoutHistoryStatus | 'pending'>(() => {
     return athleteProgress.value[selectedAthlete.value].history[currentProgram.value.id]?.status ?? 'pending';
   });
+  const canGoBack = computed(() => currentIndex.value > 0 || macrocycle.value > 1);
   const isProgramComplete = computed(() => false);
 
   function loadState() {
@@ -663,6 +664,28 @@ export function usePreparationProgram() {
     showNotification(`Тренування ${String(skippedNumber).padStart(2, '0')} пропущено — відкрите наступне.`);
   }
 
+  function goToPreviousWorkout() {
+    if (!canGoBack.value) return;
+    if (currentIndex.value > 0) {
+      const prevIndex = currentIndex.value - 1;
+      athleteProgress.value.athlete_1.currentIndex = prevIndex;
+      athleteProgress.value.athlete_2.currentIndex = prevIndex;
+    } else if (macrocycle.value > 1) {
+      macrocycle.value -= 1;
+      const lastIndex = PREPARATION_PROGRAM.length - 1;
+      athleteProgress.value.athlete_1.currentIndex = lastIndex;
+      athleteProgress.value.athlete_2.currentIndex = lastIndex;
+    }
+    isTransitioning.value = true;
+    if (transitionTimer) {
+      clearTimeout(transitionTimer);
+    }
+    transitionTimer = setTimeout(() => {
+      isTransitioning.value = false;
+    }, 350);
+    showNotification(`Повернулися до тренування ${String(currentProgram.value.sequenceNumber).padStart(2, '0')} (Цикл ${macrocycle.value}).`);
+  }
+
   watch([selectedAthlete, macrocycle, athleteProgress, introVolumeOverridePending], saveState, { deep: true, flush: 'sync' });
 
   onMounted(loadState);
@@ -706,5 +729,7 @@ export function usePreparationProgram() {
     markWorkoutStarted,
     finishWorkout,
     skipWorkout,
+    canGoBack,
+    goToPreviousWorkout,
   };
 }

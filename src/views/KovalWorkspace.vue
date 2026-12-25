@@ -40,6 +40,8 @@ const {
   markWorkoutStarted,
   setSessionStatus,
   finishWorkout,
+  canGoBack,
+  goToPreviousWorkout,
 } = useKovalProgram();
 
 const DRAFT_STORAGE_KEY = 'ironlog_koval_draft_v1';
@@ -218,6 +220,14 @@ function handleConfirmFinishDay() {
   localStorage.removeItem(DRAFT_STORAGE_KEY);
   finishWorkout(adjustmentNotes.length > 0 ? adjustmentNotes.join(' · ') : undefined);
 }
+
+function handleGoToPreviousWorkout() {
+  if (!canGoBack.value) return;
+  actualSets.value = {};
+  completedExercises.value = {};
+  localStorage.removeItem(DRAFT_STORAGE_KEY);
+  goToPreviousWorkout();
+}
 </script>
 
 <template>
@@ -335,7 +345,9 @@ function handleConfirmFinishDay() {
               ? 'Після проходки відкриється наступний цикл від вашого актуального TM.'
               : 'Заповніть фактичні підходи або завершіть тренування для переходу далі.'"
             :can-skip="false"
+            :can-go-back="canGoBack"
             @finish="isConfirmModalOpen = true"
+            @go-back="handleGoToPreviousWorkout"
           />
         </div>
       </transition>

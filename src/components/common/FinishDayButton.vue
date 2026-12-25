@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CheckCircle2, CircleCheck } from 'lucide-vue-next';
+import { CheckCircle2, CircleCheck, RotateCcw } from 'lucide-vue-next';
 
 defineProps<{
   isUpdating: boolean;
@@ -8,11 +8,13 @@ defineProps<{
   hint?: string;
   canSkip?: boolean;
   skipLabel?: string;
+  canGoBack?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'finish'): void;
   (e: 'skip'): void;
+  (e: 'go-back'): void;
 }>();
 </script>
 
@@ -28,6 +30,17 @@ const emit = defineEmits<{
     </transition>
 
     <div class="finish-day-actions">
+      <button
+        v-if="canGoBack"
+        type="button"
+        class="prev-workout-button"
+        :disabled="isUpdating"
+        title="Повернутися до попереднього заняття"
+        @click="emit('go-back')"
+      >
+        <RotateCcw :size="16" />
+        <span>Попереднє</span>
+      </button>
       <button
         type="button"
         class="finish-day-button"
@@ -94,9 +107,42 @@ const emit = defineEmits<{
 
 .finish-day-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  flex-wrap: wrap;
   gap: 10px;
   width: 100%;
+}
+
+.prev-workout-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 12px 15px;
+  color: var(--accent-text);
+  background: var(--app-surface);
+  border: 1px solid var(--border-accent);
+  border-radius: 16px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.prev-workout-button:hover:not(:disabled) {
+  background: var(--accent-surface);
+  border-color: var(--accent);
+}
+
+.prev-workout-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.prev-workout-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .finish-day-button {
