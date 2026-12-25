@@ -26,6 +26,12 @@ const props = defineProps<{
   logs: ExerciseAdaptiveLog[];
   trainingMaximums?: AthleteTrainingMaximums;
   targetCategories?: AthleteTargetCategories;
+  athleteNameOverride?: string;
+  benchGoalOverride?: number | null;
+  curlGoalOverride?: number | null;
+  benchFederationOverride?: string;
+  baselineStorageKeyOverride?: string;
+  hideCategoryControls?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,7 +43,7 @@ const benchE1rmCanvas = ref<HTMLCanvasElement | null>(null);
 const curlE1rmCanvas = ref<HTMLCanvasElement | null>(null);
 const benchVolumeCanvas = ref<HTMLCanvasElement | null>(null);
 const curlVolumeCanvas = ref<HTMLCanvasElement | null>(null);
-const baselineStorageKey = 'ironlog_progress_baselines_v1';
+const baselineStorageKey = computed(() => props.baselineStorageKeyOverride ?? 'ironlog_progress_baselines_v1');
 const baselines = ref<Partial<Record<'bench_press_paused' | 'strict_barbell_curl', number>>>({});
 let charts: Chart[] = [];
 
@@ -81,11 +87,15 @@ const selectedBenchCategory = computed(() => props.targetCategories?.benchCatego
 const selectedCurlCategory = computed(() => props.targetCategories?.curlCategory ?? null);
 
 const benchTarget = computed<number | null>(() => {
+  if (props.benchGoalOverride !== undefined) return props.benchGoalOverride;
   const match = benchCategoryOptions.value.find((opt) => opt.value === selectedBenchCategory.value);
   return match ? match.norm : null;
 });
-const benchFederation = computed(() => props.athleteId === 'athlete_1' ? 'ФПУ/IPF' : 'AWPC Ukraine');
+const benchFederation = computed(() =>
+  props.benchFederationOverride ?? (props.athleteId === 'athlete_1' ? 'ФПУ/IPF' : 'AWPC Ukraine'),
+);
 const curlTarget = computed<number | null>(() => {
+  if (props.curlGoalOverride !== undefined) return props.curlGoalOverride;
   const match = curlCategoryOptions.find((opt) => opt.value === selectedCurlCategory.value);
   return match ? match.norm : null;
 });
@@ -111,7 +121,9 @@ function handleTmChange(field: 'benchPressKg' | 'strictCurlKg', event: Event) {
 }
 const benchSingle = computed(() => getBestSingle(props.logs, 'bench_press_paused'));
 const curlSingle = computed(() => getBestSingle(props.logs, 'strict_barbell_curl'));
-const athleteName = computed(() => props.athleteId === 'athlete_1' ? 'Василь' : 'Роман');
+const athleteName = computed(() =>
+  props.athleteNameOverride ?? (props.athleteId === 'athlete_1' ? 'Василь' : 'Роман'),
+);
 const lastTrainingDate = computed(() => props.logs
   .filter((log) => log.actualSets.length > 0)
   .map((log) => log.createdAt.slice(0, 10))
@@ -204,7 +216,7 @@ function renderCharts() {
 
 function loadBaselines() {
   try {
-    const stored = JSON.parse(localStorage.getItem(baselineStorageKey) ?? '{}');
+    const stored = JSON.parse(localStorage.getItem(baselineStorageKey.value) ?? '{}');
     const athleteBaseline = stored?.[props.athleteId];
     if (typeof athleteBaseline === 'object' && athleteBaseline !== null) {
       baselines.value = {
@@ -232,8 +244,8 @@ function initializeBaseline(
   const baseline = (points[0].e1rm + points[1].e1rm) / 2;
   baselines.value = { ...baselines.value, [exerciseId]: baseline };
   try {
-    const stored = JSON.parse(localStorage.getItem(baselineStorageKey) ?? '{}');
-    localStorage.setItem(baselineStorageKey, JSON.stringify({
+    const stored = JSON.parse(localStorage.getItem(baselineStorageKey.value) ?? '{}');
+    localStorage.setItem(baselineStorageKey.value, JSON.stringify({
       ...(typeof stored === 'object' && stored !== null ? stored : {}),
       [props.athleteId]: baselines.value,
     }));
@@ -292,7 +304,7 @@ onUnmounted(() => {
         />
       </label>
     </div>
-    <div class="category-controls" aria-label="Цільові вагові категорії">
+    <div v-if="!hideCategoryControls" class="category-controls" aria-label="Цільові вагові категорії">
       <label>
         <span>Категорія жиму ({{ benchFederation }})</span>
         <select
@@ -331,13 +343,13 @@ onUnmounted(() => {
         <span v-else-if="benchPoints.at(-1)">
           {{ (benchTarget - benchPoints.at(-1)!.e1rm).toFixed(1) }} кг до {{ benchTarget }} кг
           ({{ ((benchPoints.at(-1)!.e1rm / benchTarget) * 100).toFixed(1) }}%)
-          <small v-if="athleteId === 'athlete_1' && selectedBenchCategory === '83'" class="goal-note">Амбітна ціль: 155 кг</small>
-          <small v-if="athleteId === 'athlete_2'" class="goal-note">Довгостроковий орієнтир</small>
+          <small v-if="!hideCategoryControls && athleteId === 'athlete_1' && selectedBenchCategory === '83'" class="goal-note">Амбітна ціль: 155 кг</small>
+          <small v-if="!hideCategoryControls && athleteId === 'athlete_2'" class="goal-note">Довгостроковий орієнтир</small>
           <progress :value="Math.min(100, (benchPoints.at(-1)!.e1rm / benchTarget) * 100)" max="100" :aria-label="`Прогрес до нормативу ${benchTarget} кг`" />
         </span>
         <span v-else>Немає актуального e1RM (ціль: {{ benchTarget }} кг)</span>
       </article>
-      <article>
+      <article v-if="!(hideCategoryControls && curlGoalOverride === null)">
         <strong>До цілі біцепса УФНП</strong>
         <span v-if="curlTarget === null">Цільову категорію не задано</span>
         <span v-else-if="curlPoints.at(-1)">

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
-import { Calendar, Dumbbell, Moon, Sun, Wifi, WifiOff } from 'lucide-vue-next';
+import { Calendar, Dumbbell, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
+import { useAuth } from '../../composables/useAuth';
 
 defineProps<{
   todayDateInfo: {
@@ -13,6 +14,7 @@ defineProps<{
 
 const isOnline = ref<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
 const { isDark, toggleTheme } = useTheme();
+const { currentAccount, logout } = useAuth();
 
 function updateOnlineStatus() {
   isOnline.value = navigator.onLine;
@@ -52,6 +54,17 @@ onUnmounted(() => {
         >
           <Sun v-if="isDark" :size="16" />
           <Moon v-else :size="16" />
+        </button>
+
+        <button
+          v-if="currentAccount"
+          type="button"
+          class="theme-toggle"
+          aria-label="Вийти з акаунта"
+          title="Вийти з акаунта"
+          @click="logout"
+        >
+          <LogOut :size="15" />
         </button>
 
         <!-- Online / Offline PWA Telemetry Pill -->

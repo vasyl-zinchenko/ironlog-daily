@@ -5,12 +5,23 @@ import PwaInstallBanner from './components/common/PwaInstallBanner.vue';
 import WorkoutHero from './components/workout/WorkoutHero.vue';
 import WorkoutExerciseCard from './components/workout/WorkoutExerciseCard.vue';
 import ProgressView from './views/ProgressView.vue';
+import ScheduleView, { buildScheduleExercises, projectTmForWeek } from './views/ScheduleView.vue';
+import type { ScheduleDayItem } from './views/ScheduleView.vue';
+import LoginView from './views/LoginView.vue';
+import KovalWorkspace from './views/KovalWorkspace.vue';
 import FinishDayButton from './components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from './components/workout/FinishDayConfirmationModal.vue';
+import { useAuth } from './composables/useAuth';
 import { usePreparationProgram } from './composables/usePreparationProgram';
 import { calculateTmAdjustment, evaluateExerciseLoad } from './composables/adaptiveLoading';
-import { getPreparationSessionType } from './data/preparationProgram';
+import {
+  getPreparationSessionType,
+  getPreparationWorkout,
+  PREPARATION_PROGRAM,
+} from './data/preparationProgram';
 import type { ActualSetInput, AthleteId, ExerciseAdaptiveLog } from './types/workout';
+
+const { currentAccount } = useAuth();
 
 const {
   currentProgram,
@@ -52,17 +63,65 @@ const currentCompletedExercises = computed(() =>
   completedExercisesByAthlete.value[selectedAthlete.value],
 );
 const DRAFT_STORAGE_KEY = 'ironlog_actual_sets_draft_v1';
-const currentPage = ref(window.location.pathname.endsWith('/progress') ? 'progress' : 'workout');
+const currentPage = ref<'workout' | 'progress' | 'schedule'>(
+  window.location.pathname.endsWith('/progress')
+    ? 'progress'
+    : window.location.pathname.endsWith('/schedule')
+      ? 'schedule'
+      : 'workout',
+);
 
-function navigate(path: 'workout' | 'progress') {
-  const nextPath = path === 'progress' ? '/progress' : '/';
+function navigate(path: 'workout' | 'progress' | 'schedule') {
+  const nextPath = path === 'progress' ? '/progress' : path === 'schedule' ? '/schedule' : '/';
   window.history.pushState({}, '', nextPath);
   currentPage.value = path;
 }
 
 function handlePopState() {
-  currentPage.value = window.location.pathname.endsWith('/progress') ? 'progress' : 'workout';
+  currentPage.value = window.location.pathname.endsWith('/progress')
+    ? 'progress'
+    : window.location.pathname.endsWith('/schedule')
+      ? 'schedule'
+      : 'workout';
 }
+
+const adminScheduleDays = computed<ScheduleDayItem[]>(() => {
+  const baseMax = {
+    athlete_1: {
+      benchPressKg: getTrainingMaximum('athlete_1', 'benchPressKg'),
+      strictCurlKg: getTrainingMaximum('athlete_1', 'strictCurlKg'),
+    },
+    athlete_2: {
+      benchPressKg: getTrainingMaximum('athlete_2', 'benchPressKg'),
+      strictCurlKg: getTrainingMaximum('athlete_2', 'strictCurlKg'),
+    },
+  };
+  const currWeek = currentProgram.value.weekNumber;
+  return PREPARATION_PROGRAM.map((base) => {
+    const projectedMax = {
+      athlete_1: projectTmForWeek(baseMax.athlete_1, currWeek, base.weekNumber, 2.5, 1.5),
+      athlete_2: projectTmForWeek(baseMax.athlete_2, currWeek, base.weekNumber, 2.5, 1.5),
+    };
+    const w = getPreparationWorkout(base.sequenceNumber, undefined, projectedMax, macrocycle.value);
+    return {
+      sequenceNumber: w.sequenceNumber,
+      weekNumber: w.weekNumber,
+      title: w.title,
+      emphasis: w.emphasis,
+      exercises: buildScheduleExercises(w, selectedAthlete.value, { highlightCurl: true }),
+      isDeloadControl: [4, 8, 12, 16].includes(w.weekNumber) && (w.workoutType === '1' || w.workoutType === '4'),
+      isPeak: w.weekNumber === 15 && w.workoutType === '1',
+      isGoalDay: w.sequenceNumber === totalProgramsCount,
+    };
+  });
+});
+
+const adminGoalSummaryText = computed(() => {
+  const name = selectedAthlete.value === 'athlete_1' ? 'Василь' : 'Роман';
+  const bench = goalStatus.value.benchGoalKg ? `жим ${goalStatus.value.benchGoalKg} кг` : 'жим —';
+  const curl = goalStatus.value.curlGoalKg ? `біцепс ${goalStatus.value.curlGoalKg} кг` : '';
+  return `Цілі (${name}): ${[bench, curl].filter(Boolean).join(' • ')} — проходка #${totalProgramsCount}`;
+});
 
 onMounted(() => {
   window.addEventListener('popstate', handlePopState);
@@ -267,7 +326,19 @@ function handleSkipWorkout() {
 </script>
 
 <template>
-  <ProgressView v-if="currentPage === 'progress'" @back="navigate('workout')" />
+  <LoginView v-if="!currentAccount" />
+  <KovalWorkspace v-else-if="currentAccount === 'koval'" />
+  <ScheduleView
+    v-else-if="currentPage === 'schedule'"
+    :athlete-label="selectedAthlete === 'athlete_1' ? 'Василь' : 'Роман'"
+    :macrocycle="macrocycle"
+    :current-sequence-number="currentProgram.sequenceNumber"
+    :total-sessions="totalProgramsCount"
+    :goal-summary-text="adminGoalSummaryText"
+    :days="adminScheduleDays"
+    @back="navigate('workout')"
+  />
+  <ProgressView v-else-if="currentPage === 'progress'" @back="navigate('workout')" />
   <div v-else class="daily-app-shell">
     <AppHeader :today-date-info="todayDateInfo" />
 
@@ -298,6 +369,9 @@ function handleSkipWorkout() {
                 @click="selectedAthlete = 'athlete_2'"
               >
                 Роман
+              </button>
+              <button type="button" class="progress-link" @click="navigate('schedule')">
+                ПЛАН ДНІВ
               </button>
               <button type="button" class="progress-link" @click="navigate('progress')">
                 ПРОГРЕС

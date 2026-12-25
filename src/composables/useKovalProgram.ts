@@ -1,0 +1,307 @@
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import {
+  getKovalWorkout,
+  KOVAL_BENCH_GOAL_KG,
+  KOVAL_DEFAULT_TM,
+  KOVAL_PROGRAM_VERSION,
+  KOVAL_SESSIONS_PER_CYCLE,
+} from '../data/kovalProgram';
+import type { AthleteTrainingMaximums, LegExerciseId } from '../data/preparationProgram';
+import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
+import type { AthleteGoalStatus, WorkoutHistoryEntry } from './usePreparationProgram';
+import type { ExerciseAdaptiveLog, PreparationSessionType, TrainingWorkout } from '../types/workout';
+
+const KOVAL_STORAGE_KEY = 'ironlog_koval_program_v1';
+
+interface KovalStoredState {
+  programVersion: number;
+  macrocycle: number;
+  currentIndex: number;
+  history: Record<string, WorkoutHistoryEntry>;
+  exerciseLogs: ExerciseAdaptiveLog[];
+  trainingMaximums: AthleteTrainingMaximums;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function legExerciseForWorkout(workout: TrainingWorkout): LegExerciseId | undefined {
+  const id = workout.exercises.find((e) => e.id === 'leg_press' || e.id === 'split_squat')?.id;
+  return id === 'leg_press' || id === 'split_squat' ? id : undefined;
+}
+
+export function useKovalProgram() {
+  const macrocycle = ref<number>(1);
+  const currentIndex = ref<number>(0);
+  const history = ref<Record<string, WorkoutHistoryEntry>>({});
+  const exerciseLogs = ref<ExerciseAdaptiveLog[]>([]);
+  const trainingMaximums = ref<AthleteTrainingMaximums>({ ...KOVAL_DEFAULT_TM });
+  const notificationMessage = ref<string | null>(null);
+  const isTransitioning = ref<boolean>(false);
+
+  let notificationTimer: ReturnType<typeof setTimeout> | null = null;
+  let transitionTimer: ReturnType<typeof setTimeout> | null = null;
+  let isLoading = false;
+
+  function getNextLegExerciseId(): LegExerciseId {
+    const completedLegSessions = Object.values(history.value)
+      .filter((entry) => entry.status === 'completed' && entry.legExerciseId && entry.completedAt)
+      .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
+    return completedLegSessions.at(-1)?.legExerciseId === 'leg_press' ? 'split_squat' : 'leg_press';
+  }
+
+  const currentProgram = computed(() =>
+    getKovalWorkout(currentIndex.value + 1, getNextLegExerciseId(), trainingMaximums.value, macrocycle.value),
+  );
+
+  const nextProgram = computed(() => {
+    const isLast = currentIndex.value >= KOVAL_SESSIONS_PER_CYCLE - 1;
+    return getKovalWorkout(
+      isLast ? 1 : currentIndex.value + 2,
+      getNextLegExerciseId(),
+      trainingMaximums.value,
+      isLast ? macrocycle.value + 1 : macrocycle.value,
+    );
+  });
+
+  const formattedProgramNumber = computed(() =>
+    String(currentProgram.value.sequenceNumber).padStart(2, '0'),
+  );
+
+  const todayDateInfo = computed(() => formatUkrainianDate(new Date()));
+
+  const restRecommendation = computed(() => {
+    const days = [...new Set(
+      Object.values(history.value)
+        .filter((entry) => entry.status === 'completed' && entry.completedAt)
+        .map((entry) => getLocalTodayDateString(new Date(entry.completedAt!))),
+    )].sort((a, b) => b.localeCompare(a));
+    if (days.length < 2) return null;
+
+    let streak = 1;
+    for (let i = 1; i < days.length; i += 1) {
+      const curr = Date.parse(`${days[i - 1]}T00:00:00Z`);
+      const prev = Date.parse(`${days[i]}T00:00:00Z`);
+      if (curr - prev !== 86_400_000) break;
+      streak += 1;
+    }
+
+    const today = getLocalTodayDateString();
+    const daysSince = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${days[0]}T00:00:00Z`)) / 86_400_000;
+    return streak >= 2 && daysSince <= 1
+      ? `Зафіксовано ${streak} тренувальні дні поспіль. Для якісного відновлення суглобів рекомендується день відпочинку.`
+      : null;
+  });
+
+  const goalStatus = computed<AthleteGoalStatus>(() => {
+    let benchBestActualKg: number | null = null;
+    let curlBestActualKg: number | null = null;
+    for (const log of exerciseLogs.value) {
+      for (const set of log.actualSets) {
+        if (!Number.isFinite(set.weightKg) || set.weightKg <= 0 || set.reps < 1) continue;
+        if (log.exerciseId === 'bench_press_paused') {
+          if (benchBestActualKg === null || set.weightKg > benchBestActualKg) {
+            benchBestActualKg = set.weightKg;
+          }
+        } else if (log.exerciseId === 'strict_barbell_curl') {
+          if (curlBestActualKg === null || set.weightKg > curlBestActualKg) {
+            curlBestActualKg = set.weightKg;
+          }
+        }
+      }
+    }
+    const benchAchieved = benchBestActualKg !== null && benchBestActualKg >= KOVAL_BENCH_GOAL_KG;
+    return {
+      benchGoalKg: KOVAL_BENCH_GOAL_KG,
+      curlGoalKg: null,
+      benchBestActualKg,
+      curlBestActualKg,
+      benchAchieved,
+      curlAchieved: false,
+      allAchieved: benchAchieved,
+    };
+  });
+
+  function getConsecutiveGreensForExercise(exerciseId: string): number {
+    const logs = exerciseLogs.value
+      .filter((log) => !log.isControlTest && log.status !== 'NEEDS_REVIEW' && log.exerciseId === exerciseId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    let count = 0;
+    for (const log of logs) {
+      if (log.status !== 'GREEN') break;
+      count += 1;
+    }
+    return count;
+  }
+
+  function getConsecutiveSuccesses(exerciseId: string, sessionType: PreparationSessionType): number {
+    const logs = exerciseLogs.value
+      .filter((log) => !log.isControlTest && log.status !== 'NEEDS_REVIEW' && log.exerciseId === exerciseId && log.sessionType === sessionType)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    let count = 0;
+    for (const log of logs) {
+      if (log.status !== 'GREEN') break;
+      count += 1;
+    }
+    return count;
+  }
+
+  function getConsecutiveFailures(exerciseId: string, sessionType: PreparationSessionType): number {
+    const logs = exerciseLogs.value
+      .filter((log) => !log.isControlTest && log.status !== 'NEEDS_REVIEW' && log.exerciseId === exerciseId && log.sessionType === sessionType)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    let count = 0;
+    for (const log of logs) {
+      if (log.status !== 'ORANGE' && log.status !== 'RED') break;
+      count += 1;
+    }
+    return count;
+  }
+
+  function loadState() {
+    isLoading = true;
+    try {
+      const raw = localStorage.getItem(KOVAL_STORAGE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isRecord(parsed)) {
+          if (typeof parsed.macrocycle === 'number' && parsed.macrocycle >= 1) {
+            macrocycle.value = Math.trunc(parsed.macrocycle);
+          }
+          if (typeof parsed.currentIndex === 'number' && Number.isFinite(parsed.currentIndex)) {
+            currentIndex.value = Math.max(0, Math.min(KOVAL_SESSIONS_PER_CYCLE - 1, Math.trunc(parsed.currentIndex)));
+          }
+          if (isRecord(parsed.history)) {
+            history.value = parsed.history as Record<string, WorkoutHistoryEntry>;
+          }
+          if (Array.isArray(parsed.exerciseLogs)) {
+            exerciseLogs.value = parsed.exerciseLogs as ExerciseAdaptiveLog[];
+          }
+          if (isRecord(parsed.trainingMaximums)) {
+            const tm = parsed.trainingMaximums;
+            if (typeof tm.benchPressKg === 'number' && tm.benchPressKg > 0) {
+              trainingMaximums.value.benchPressKg = tm.benchPressKg;
+            }
+            if (typeof tm.strictCurlKg === 'number' && tm.strictCurlKg > 0) {
+              trainingMaximums.value.strictCurlKg = tm.strictCurlKg;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Не вдалося завантажити прогрес Коваля.', error);
+    } finally {
+      isLoading = false;
+      saveState();
+    }
+  }
+
+  function saveState() {
+    if (isLoading) return;
+    try {
+      const state: KovalStoredState = {
+        programVersion: KOVAL_PROGRAM_VERSION,
+        macrocycle: macrocycle.value,
+        currentIndex: currentIndex.value,
+        history: history.value,
+        exerciseLogs: exerciseLogs.value,
+        trainingMaximums: trainingMaximums.value,
+      };
+      localStorage.setItem(KOVAL_STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      console.warn('Не вдалося зберегти прогрес Коваля.', error);
+    }
+  }
+
+  function showNotification(message: string) {
+    notificationMessage.value = message;
+    if (notificationTimer) clearTimeout(notificationTimer);
+    notificationTimer = setTimeout(() => {
+      notificationMessage.value = null;
+    }, 4500);
+  }
+
+  function recordExerciseLog(log: ExerciseAdaptiveLog) {
+    exerciseLogs.value.push(log);
+  }
+
+  function setTrainingMaximum(field: 'benchPressKg' | 'strictCurlKg', valueKg: number) {
+    if (!Number.isFinite(valueKg)) return;
+    const min = field === 'benchPressKg' ? 40 : 15;
+    const max = field === 'benchPressKg' ? 200 : 100;
+    const clamped = Math.max(min, Math.min(max, Math.round(valueKg * 2) / 2));
+    trainingMaximums.value = { ...trainingMaximums.value, [field]: clamped };
+  }
+
+  function markWorkoutStarted() {
+    const id = currentProgram.value.id;
+    if (!history.value[id]) {
+      history.value[id] = { status: 'started', startedAt: new Date().toISOString() };
+    }
+  }
+
+  function setSessionStatus(status: 'completed' | 'skipped') {
+    const id = currentProgram.value.id;
+    const ts = new Date().toISOString();
+    const legId = legExerciseForWorkout(currentProgram.value);
+    history.value[id] = status === 'completed'
+      ? { status: 'completed', completedAt: ts, ...(legId ? { legExerciseId: legId } : {}) }
+      : { status: 'skipped', skippedAt: ts };
+  }
+
+  function finishWorkout(extraNote?: string) {
+    const finishedNumber = currentProgram.value.sequenceNumber;
+    const finishedCycle = macrocycle.value;
+    const wrapped = currentIndex.value >= KOVAL_SESSIONS_PER_CYCLE - 1;
+    if (wrapped) {
+      macrocycle.value += 1;
+      currentIndex.value = 0;
+    } else {
+      currentIndex.value += 1;
+    }
+
+    isTransitioning.value = true;
+    if (transitionTimer) clearTimeout(transitionTimer);
+    transitionTimer = setTimeout(() => {
+      isTransitioning.value = false;
+    }, 350);
+
+    const baseMsg = wrapped
+      ? `Цикл ${finishedCycle} завершено — відкрито Цикл ${macrocycle.value} від актуального TM!`
+      : `Тренування ${String(finishedNumber).padStart(2, '0')} завершено — відкрите наступне.`;
+    showNotification(extraNote ? `${baseMsg} ${extraNote}` : baseMsg);
+  }
+
+  watch([macrocycle, currentIndex, history, exerciseLogs, trainingMaximums], saveState, { deep: true, flush: 'sync' });
+
+  onMounted(loadState);
+  onUnmounted(() => {
+    if (notificationTimer) clearTimeout(notificationTimer);
+    if (transitionTimer) clearTimeout(transitionTimer);
+  });
+
+  return {
+    macrocycle,
+    currentIndex,
+    currentProgram,
+    nextProgram,
+    formattedProgramNumber,
+    totalProgramsCount: KOVAL_SESSIONS_PER_CYCLE,
+    todayDateInfo,
+    restRecommendation,
+    notificationMessage,
+    isTransitioning,
+    exerciseLogs,
+    trainingMaximums,
+    goalStatus,
+    setTrainingMaximum,
+    getConsecutiveGreensForExercise,
+    getConsecutiveSuccesses,
+    getConsecutiveFailures,
+    recordExerciseLog,
+    markWorkoutStarted,
+    setSessionStatus,
+    finishWorkout,
+  };
+}

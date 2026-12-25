@@ -15,6 +15,7 @@ const props = defineProps<{
   selectedAthleteId: AthleteId;
   actualSets?: ActualSetInput[];
   isCompleted?: boolean;
+  athleteNameOverride?: string;
 }>();
 
 const emit = defineEmits<{
@@ -24,10 +25,10 @@ const emit = defineEmits<{
 
 const isExpanded = ref(false);
 const athleteIds = computed<AthleteId[]>(() => [props.selectedAthleteId]);
-const athleteNames: Record<AthleteId, string> = {
-  athlete_1: 'Василь',
+const athleteNames = computed<Record<AthleteId, string>>(() => ({
+  athlete_1: props.athleteNameOverride ?? 'Василь',
   athlete_2: 'Роман',
-};
+}));
 
 function plannedReps(index: number, athleteId: AthleteId) {
   const set = props.prescription?.sets[index];
