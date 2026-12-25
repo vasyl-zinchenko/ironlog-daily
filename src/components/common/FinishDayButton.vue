@@ -31,17 +31,6 @@ const emit = defineEmits<{
 
     <div class="finish-day-actions">
       <button
-        v-if="canGoBack"
-        type="button"
-        class="prev-workout-button"
-        :disabled="isUpdating"
-        title="Повернутися до попереднього заняття"
-        @click="emit('go-back')"
-      >
-        <RotateCcw :size="16" />
-        <span>Попереднє</span>
-      </button>
-      <button
         type="button"
         class="finish-day-button"
         :disabled="isUpdating"
@@ -60,6 +49,18 @@ const emit = defineEmits<{
         {{ skipLabel ?? 'ПРОПУСТИТИ' }}
       </button>
     </div>
+
+    <button
+      v-if="canGoBack"
+      type="button"
+      class="prev-workout-button"
+      :disabled="isUpdating"
+      title="Повернутися до попереднього заняття"
+      @click="emit('go-back')"
+    >
+      <RotateCcw :size="16" />
+      <span>Попереднє тренування</span>
+    </button>
 
     <p class="finish-day-hint">
       {{ hint ?? 'Після завершення відкриється наступне тренування в послідовності.' }}
@@ -114,20 +115,20 @@ const emit = defineEmits<{
 }
 
 .prev-workout-button {
+  width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 52px;
-  padding: 12px 15px;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 16px;
   color: var(--accent-text);
   background: var(--app-surface);
   border: 1px solid var(--border-accent);
-  border-radius: 16px;
-  font-size: 0.84rem;
+  border-radius: 14px;
+  font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
-  flex-shrink: 0;
   transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
 }
 

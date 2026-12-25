@@ -483,10 +483,15 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 
 .exercise-name {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #0F172A;
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: #0369A1;
+  letter-spacing: -0.01em;
   line-height: 1.3;
+}
+
+.exercise-card.card-completed .exercise-name {
+  color: #14532D;
 }
 
 .muscles-snippet {
