@@ -115,12 +115,12 @@ function handleConfirmFinishDay() {
   isConfirmModalOpen.value = false;
   const adjustmentNotes: string[] = [];
   const hasTargetExercises = currentProgram.value.exercises.some(
-    (e) => e.id === 'bench_press_paused' || e.id === 'strict_barbell_curl',
+    (e) => e.id === 'bench_press_paused',
   );
   let hasAnyActualSet = false;
 
   for (const exercise of currentProgram.value.exercises) {
-    if (exercise.id !== 'bench_press_paused' && exercise.id !== 'strict_barbell_curl') continue;
+    if (exercise.id !== 'bench_press_paused') continue;
     const prescription = currentProgram.value.exercisePrescriptions[exercise.id];
     const validSets = (actualSets.value[exercise.id] ?? []).filter(
       (s) => Number.isFinite(s.weightKg) && s.weightKg > 0 && Number.isFinite(s.reps) && s.reps > 0,
@@ -155,13 +155,11 @@ function handleConfirmFinishDay() {
         createdAt: new Date().toISOString(),
       });
       if (currentProgram.value.workoutType === 'competition') {
-        const tmField = exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
         const bestWeight = Math.max(...validSets.map((s) => s.weightKg));
-        const currTm = trainingMaximums.value[tmField];
+        const currTm = trainingMaximums.value.benchPressKg;
         if (bestWeight > currTm) {
-          setTrainingMaximum(tmField, bestWeight);
-          const exLabel = tmField === 'strictCurlKg' ? 'біцепс' : 'жим';
-          adjustmentNotes.push(`Новий TM ${exLabel}: ${bestWeight} кг`);
+          setTrainingMaximum('benchPressKg', bestWeight);
+          adjustmentNotes.push(`Новий TM жим: ${bestWeight} кг`);
         }
       }
       continue;
@@ -197,8 +195,7 @@ function handleConfirmFinishDay() {
     };
     recordExerciseLog(log);
 
-    const tmField = exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
-    const currentTmKg = trainingMaximums.value[tmField];
+    const currentTmKg = trainingMaximums.value.benchPressKg;
     const greensAfterThis = getConsecutiveGreensForExercise(exercise.id);
     const tmAdj = calculateTmAdjustment({
       exerciseId: exercise.id,
@@ -210,9 +207,8 @@ function handleConfirmFinishDay() {
       phaseProtected,
     });
     if (tmAdj.deltaKg !== 0) {
-      setTrainingMaximum(tmField, tmAdj.newTmKg);
-      const exLabel = tmField === 'strictCurlKg' ? 'біцепс' : 'жим';
-      adjustmentNotes.push(`${exLabel} TM: ${currentTmKg} → ${tmAdj.newTmKg} кг`);
+      setTrainingMaximum('benchPressKg', tmAdj.newTmKg);
+      adjustmentNotes.push(`жим TM: ${currentTmKg} → ${tmAdj.newTmKg} кг`);
     }
   }
 
@@ -279,7 +275,7 @@ function handleConfirmFinishDay() {
               </div>
             </div>
             <p class="athlete-load-hint">
-              Програма: <strong>Коваль</strong> · TM жиму {{ trainingMaximums.benchPressKg }} кг · TM біцепса {{ trainingMaximums.strictCurlKg }} кг
+              Програма: <strong>Коваль</strong> · TM жиму {{ trainingMaximums.benchPressKg }} кг
             </p>
             <p class="goals-strip">
               <span :class="{ achieved: goalStatus.benchAchieved }">
@@ -308,7 +304,7 @@ function handleConfirmFinishDay() {
             </div>
 
             <p class="section-user-hint">
-              Вписуйте фактичну вагу й повторення у жимі з паузою та суворому біцепсі — наступні дні перерахуються автоматично.
+              Вписуйте фактичну вагу й повторення у жимі з паузою — наступні дні перерахуються автоматично.
             </p>
 
             <div class="exercise-cards-list">
@@ -319,7 +315,8 @@ function handleConfirmFinishDay() {
                 :order-index="idx + 1"
                 :prescription="currentProgram.exercisePrescriptions[exercise.id]"
                 selected-athlete-id="athlete_1"
-                athlete-name-override="Коваль"
+                :hide-athlete-name="true"
+                :allowed-input-exercise-ids="['bench_press_paused']"
                 :actual-sets="actualSets[exercise.id]"
                 :is-completed="Boolean(completedExercises[exercise.id])"
                 @toggle-completed="toggleExerciseDone(exercise.id)"

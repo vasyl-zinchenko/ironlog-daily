@@ -90,10 +90,13 @@ const props = defineProps<{
   totalSessions: number;
   goalSummaryText: string;
   days: ScheduleDayItem[];
+  showAthleteSwitch?: boolean;
+  selectedAthleteId?: AthleteId;
 }>();
 
 const emit = defineEmits<{
   (event: 'back'): void;
+  (event: 'select-athlete', athleteId: AthleteId): void;
 }>();
 
 const daysRemaining = computed(() =>
@@ -130,6 +133,23 @@ onMounted(async () => {
     </header>
 
     <section class="schedule-summary" aria-label="Стан до дня цілі">
+      <div v-if="showAthleteSwitch" class="athlete-switch" aria-label="Перемикач спортсмена">
+        <button
+          type="button"
+          :class="{ active: selectedAthleteId === 'athlete_1' }"
+          @click="emit('select-athlete', 'athlete_1')"
+        >
+          Василь
+        </button>
+        <button
+          type="button"
+          :class="{ active: selectedAthleteId === 'athlete_2' }"
+          @click="emit('select-athlete', 'athlete_2')"
+        >
+          Роман
+        </button>
+      </div>
+
       <div class="summary-row">
         <div>
           <span class="summary-label">ПОТОЧНИЙ ДЕНЬ</span>
@@ -285,6 +305,29 @@ onMounted(async () => {
   flex-direction: column;
   gap: 10px;
   box-shadow: var(--shadow-sm);
+}
+
+.athlete-switch {
+  display: flex;
+  gap: 6px;
+}
+
+.athlete-switch button {
+  flex: 1;
+  padding: 7px 12px;
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+  background: var(--accent-surface);
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.athlete-switch button.active {
+  background: var(--button-active-surface);
+  color: var(--button-active-text);
+  border-color: var(--button-active-border);
 }
 
 .summary-row {

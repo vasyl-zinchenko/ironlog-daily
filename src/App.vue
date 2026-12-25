@@ -336,6 +336,9 @@ function handleSkipWorkout() {
     :total-sessions="totalProgramsCount"
     :goal-summary-text="adminGoalSummaryText"
     :days="adminScheduleDays"
+    :show-athlete-switch="true"
+    :selected-athlete-id="selectedAthlete"
+    @select-athlete="(id) => selectedAthlete = id"
     @back="navigate('workout')"
   />
   <ProgressView v-else-if="currentPage === 'progress'" @back="navigate('workout')" />

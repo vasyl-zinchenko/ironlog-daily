@@ -16,6 +16,8 @@ const props = defineProps<{
   actualSets?: ActualSetInput[];
   isCompleted?: boolean;
   athleteNameOverride?: string;
+  hideAthleteName?: boolean;
+  allowedInputExerciseIds?: string[];
 }>();
 
 const emit = defineEmits<{
@@ -29,6 +31,9 @@ const athleteNames = computed<Record<AthleteId, string>>(() => ({
   athlete_1: props.athleteNameOverride ?? 'Василь',
   athlete_2: 'Роман',
 }));
+const showActualInputs = computed(() =>
+  (props.allowedInputExerciseIds ?? ['bench_press_paused', 'strict_barbell_curl']).includes(props.exercise.id),
+);
 
 function plannedReps(index: number, athleteId: AthleteId) {
   const set = props.prescription?.sets[index];
@@ -170,10 +175,10 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
               :aria-label="`${athleteNames[athleteId]}, підхід ${setIndex + 1}`"
             >
               <div class="athlete-set-heading">
-                <strong>{{ athleteNames[athleteId] }}</strong>
+                <strong v-if="!hideAthleteName">{{ athleteNames[athleteId] }}</strong>
                 <span>{{ plannedSetDescription(setIndex, athleteId) }}</span>
               </div>
-              <div v-if="exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl'" class="set-fact-grid">
+              <div v-if="showActualInputs" class="set-fact-grid">
                 <label>Вага, кг
                   <input
                     type="number"
@@ -303,8 +308,8 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 .card-header-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px 10px 16px;
+  gap: 12px;
+  padding: 12px 14px 12px 18px;
   background: #FFFFFF;
 }
 
@@ -418,12 +423,13 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 .exercise-summary-button {
   min-width: 0;
   flex: 1;
-  padding: 4px 0;
+  padding: 10px 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   border: 0;
+  border-radius: 12px;
   background: transparent;
   cursor: pointer;
   user-select: none;
@@ -432,7 +438,7 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 }
 
 .exercise-summary-button:hover {
-  border-radius: 8px;
+  border-radius: 12px;
   background: #F8FBFE;
 }
 
@@ -571,17 +577,21 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 
 @media (max-width: 420px) {
   .card-header-bar {
-    gap: 5px;
-    padding-left: 12px;
-    padding-right: 8px;
+    gap: 8px;
+    padding: 10px 10px 10px 14px;
+  }
+
+  .exercise-summary-button {
+    padding: 8px 10px;
+    gap: 10px;
   }
 
   .header-right {
-    gap: 5px;
+    gap: 6px;
   }
 
   .sets-reps-pill {
-    padding: 4px 6px;
+    padding: 4px 7px;
   }
 
 }
