@@ -4,6 +4,7 @@ import {
   calculateHammerCurlDumbbellWeight,
   calculateInclineBarbellWeight,
   calculateInclineDumbbellWeight,
+  calculatePreacherCurlWeight,
   roundToIncrement,
 } from './preparationProgram';
 import type { AthleteTrainingMaximums, LegExerciseId } from './preparationProgram';
@@ -343,17 +344,27 @@ export function getKovalWorkout(
     addExercise('rear_delt_fly', `${rearSets}×12–18`, repeatSets(rearSets, '12–18'), {
       note: 'Задня дельта — обов’язкова профілактика болю в плечових суглобах.',
     });
-    const dbBicepsId = week % 2 === 1 ? 'hammer_curls' : 'dumbbell_biceps_curl';
-    const dbSets = reduced ? 2 : 3;
-    const dbWeight = dbBicepsId === 'hammer_curls'
-      ? calculateHammerCurlDumbbellWeight(tm.strictCurlKg)
-      : calculateDumbbellCurlWeight(tm.strictCurlKg);
-    addExercise(dbBicepsId, `${dbSets}×10–12`, repeatSets(dbSets, '10–12', dbWeight), {
-      loadUnit: 'per_dumbbell',
-      note: dbBicepsId === 'hammer_curls'
-        ? 'Вага на одну гантель (авто від TM біцепса). Молоти укріплюють ліктьові сухожилля та хват.'
-        : 'Вага на одну гантель (авто від TM біцепса). Плавна супінація без розгойдування.',
-    });
+    const bicepsRotation = ['hammer_curls', 'biceps_machine', 'dumbbell_biceps_curl'] as const;
+    const bicepsId = bicepsRotation[(week - 1) % bicepsRotation.length];
+    const bicepsSets = reduced ? 2 : 3;
+    if (bicepsId === 'biceps_machine') {
+      const preacherW = calculatePreacherCurlWeight(tm.strictCurlKg);
+      addExercise('biceps_machine', `${bicepsSets}×10–12`, repeatSets(bicepsSets, '10–12', preacherW), {
+        loadUnit: 'barbell_total',
+        barbellTotalWeight: true,
+        note: 'Лавка Скотта / тренажер біцепса (вага загалом, авто від TM біцепса). Чиста ізоляція, лікті притиснуті до опори.',
+      });
+    } else {
+      const dbWeight = bicepsId === 'hammer_curls'
+        ? calculateHammerCurlDumbbellWeight(tm.strictCurlKg)
+        : calculateDumbbellCurlWeight(tm.strictCurlKg);
+      addExercise(bicepsId, `${bicepsSets}×10–12`, repeatSets(bicepsSets, '10–12', dbWeight), {
+        loadUnit: 'per_dumbbell',
+        note: bicepsId === 'hammer_curls'
+          ? 'Вага на одну гантель (авто від TM біцепса). Молоти укріплюють ліктьові сухожилля та хват.'
+          : 'Вага на одну гантель (авто від TM біцепса). Плавна супінація без розгойдування.',
+      });
+    }
   }
 
   const kovalType = workoutType as '1' | '2' | '3' | '4';
@@ -361,7 +372,7 @@ export function getKovalWorkout(
     '1': 'Силовий жим, спина і суворий біцепс',
     '2': 'Ноги, поперек, литки і прес',
     '3': 'Об’ємний жим, трицепс і дельти',
-    '4': 'Спина, задня дельта і біцепс гантелями',
+    '4': 'Спина, задня дельта і біцепс',
   };
   const muscles: Record<'1' | '2' | '3' | '4', string> = {
     '1': 'Груди • Верх спини • Біцепс',

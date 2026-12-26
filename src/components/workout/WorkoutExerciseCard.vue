@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { ChevronDown, ChevronUp, Dumbbell } from 'lucide-vue-next';
+import { ChevronDown, ChevronUp, Dumbbell, Image as ImageIcon } from 'lucide-vue-next';
 import type { Exercise } from '../../types/exercise';
 import ExercisePhotos from './ExercisePhotos.vue';
 import MuscleMap from './MuscleMap.vue';
@@ -26,6 +26,7 @@ const emit = defineEmits<{
 }>();
 
 const isExpanded = ref(false);
+const isGuideExpanded = ref(false);
 const athleteIds = computed<AthleteId[]>(() => [props.selectedAthleteId]);
 const athleteNames = computed<Record<AthleteId, string>>(() => ({
   athlete_1: props.athleteNameOverride ?? 'Василь',
@@ -89,11 +90,23 @@ function toggleExpand() {
   isExpanded.value = !isExpanded.value;
 }
 
-function getActualSet(setIndex: number): ActualSetInput {
-  return props.actualSets?.[setIndex] ?? {
-    weightKg: 0,
-    reps: 0,
+function getPlannedSetDefaults(setIndex: number): ActualSetInput {
+  const set = props.prescription?.sets[setIndex];
+  const weightKg = set?.athleteLoads?.[props.selectedAthleteId] ?? set?.sharedLoadKg ?? 0;
+  const repsText = set?.athleteReps?.[props.selectedAthleteId] ?? set?.reps ?? '';
+  const reps = Number(String(repsText).match(/\d+/)?.[0] ?? 0);
+  return {
+    weightKg: Number.isFinite(weightKg) ? weightKg : 0,
+    reps: Number.isFinite(reps) ? reps : 0,
   };
+}
+
+function getActualSet(setIndex: number): ActualSetInput {
+  const existing = props.actualSets?.[setIndex];
+  if (existing) {
+    return existing;
+  }
+  return getPlannedSetDefaults(setIndex);
 }
 
 function updateActualSet(setIndex: number, patch: Partial<ActualSetInput>) {
@@ -101,8 +114,13 @@ function updateActualSet(setIndex: number, patch: Partial<ActualSetInput>) {
 }
 
 function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Event) {
-  const value = Number((event.target as HTMLInputElement).value);
-  updateActualSet(setIndex, { [field]: Number.isFinite(value) && value >= 0 ? value : undefined });
+  const raw = (event.target as HTMLInputElement).value.trim();
+  if (raw === '') {
+    updateActualSet(setIndex, { [field]: 0 });
+    return;
+  }
+  const value = Number(raw);
+  updateActualSet(setIndex, { [field]: Number.isFinite(value) && value >= 0 ? value : 0 });
 }
 
 </script>
@@ -203,28 +221,52 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
         </div>
       </section>
 
-      <!-- Equipment Bar -->
-      <div class="equipment-meta-strip">
-        <Dumbbell :size="14" class="strip-icon" />
-        <span>Необхідний інвентар: <strong>{{ exercise.equipment }}</strong></span>
+      <!-- Collapsible How-To Guide (Photos, Muscles, Technique, Alternatives) -->
+      <div class="guide-accordion">
+        <button
+          type="button"
+          class="guide-toggle-btn"
+          :class="{ open: isGuideExpanded }"
+          :aria-expanded="isGuideExpanded"
+          :aria-controls="`exercise-guide-${exercise.id}`"
+          @click="isGuideExpanded = !isGuideExpanded"
+        >
+          <span class="guide-toggle-left">
+            <ImageIcon :size="16" class="guide-icon" />
+            <span>Як виконувати (фото, техніка, м’язи)</span>
+          </span>
+          <component :is="isGuideExpanded ? ChevronUp : ChevronDown" :size="16" class="guide-chevron" />
+        </button>
+
+        <div
+          v-if="isGuideExpanded"
+          :id="`exercise-guide-${exercise.id}`"
+          class="guide-accordion-body"
+        >
+          <!-- Equipment Bar -->
+          <div class="equipment-meta-strip">
+            <Dumbbell :size="14" class="strip-icon" />
+            <span>Необхідний інвентар: <strong>{{ exercise.equipment }}</strong></span>
+          </div>
+
+          <ExercisePhotos
+            :illustration-id="exercise.illustrationId"
+            :name="exercise.name"
+          />
+
+          <!-- 2. Dual Anatomical Human Body Map -->
+          <MuscleMap
+            :primary-muscle="exercise.primaryMuscle"
+            :secondary-muscles="exercise.secondaryMuscles"
+          />
+
+          <!-- 3. Key Technique, Cues & Mistakes -->
+          <ExerciseDetails :technique="exercise.technique" />
+
+          <!-- 4. Practical Alternatives -->
+          <AlternativeExercises :alternatives="exercise.alternatives" />
+        </div>
       </div>
-
-      <ExercisePhotos
-        :illustration-id="exercise.illustrationId"
-        :name="exercise.name"
-      />
-
-      <!-- 2. Dual Anatomical Human Body Map -->
-      <MuscleMap
-        :primary-muscle="exercise.primaryMuscle"
-        :secondary-muscles="exercise.secondaryMuscles"
-      />
-
-      <!-- 3. Key Technique, Cues & Mistakes -->
-      <ExerciseDetails :technique="exercise.technique" />
-
-      <!-- 4. Practical Alternatives -->
-      <AlternativeExercises :alternatives="exercise.alternatives" />
     </div>
   </article>
 </template>
@@ -572,6 +614,53 @@ function updateNumberSet(setIndex: number, field: 'weightKg' | 'reps', event: Ev
 
 .equipment-meta-strip strong {
   color: #0F172A;
+}
+
+.guide-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-toggle-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-accent);
+  background: var(--app-surface);
+  color: var(--accent-text);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.guide-toggle-btn:hover,
+.guide-toggle-btn.open {
+  background: var(--accent-surface);
+  border-color: var(--accent);
+}
+
+.guide-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.guide-icon,
+.guide-chevron {
+  flex-shrink: 0;
+}
+
+.guide-accordion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: slideDown 0.2s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

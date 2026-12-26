@@ -63,6 +63,13 @@ export function calculateDumbbellCurlWeight(curlTm: number): number {
   return Math.max(5, Math.round((curlTm * 0.28) / 2.5) * 2.5);
 }
 
+export function calculatePreacherCurlWeight(curlTm: number): number {
+  return Math.max(15, Math.round((curlTm * 0.65) / 2.5) * 2.5);
+}
+
+const BICEPS_ACCESSORY_ROTATION = ['hammer_curls', 'biceps_machine', 'dumbbell_biceps_curl'] as const;
+type BicepsAccessoryId = typeof BICEPS_ACCESSORY_ROTATION[number];
+
 const seg = (sets: number, reps: string, pct: number): PercentSegment => ({ sets, reps, pct });
 
 /**
@@ -71,18 +78,18 @@ const seg = (sets: number, reps: string, pct: number): PercentSegment => ({ sets
  * 13–15: інтенсифікація/пік (одиночні для обох); 17–19: підведення (taper).
  */
 const BENCH_STRENGTH_PLAN: Record<number, DualBenchPlan> = {
-  1: { athlete_1: [seg(4, '6', 0.78)], athlete_2: [seg(4, '6', 0.76)] },
-  2: { athlete_1: [seg(4, '6', 0.79)], athlete_2: [seg(4, '6', 0.78)] },
-  3: { athlete_1: [seg(4, '5', 0.82)], athlete_2: [seg(4, '6', 0.80)] },
-  5: { athlete_1: [seg(4, '5', 0.82)], athlete_2: [seg(4, '5', 0.81)] },
-  6: { athlete_1: [seg(4, '5', 0.84)], athlete_2: [seg(4, '5', 0.83)] },
-  7: { athlete_1: [seg(4, '4', 0.86)], athlete_2: [seg(4, '5', 0.84)] },
-  9: { athlete_1: [seg(1, '1', 0.90), seg(4, '4', 0.83)], athlete_2: [seg(4, '4', 0.83)] },
-  10: { athlete_1: [seg(1, '1', 0.92), seg(4, '3', 0.85)], athlete_2: [seg(4, '4', 0.85)] },
-  11: { athlete_1: [seg(1, '1', 0.94), seg(4, '3', 0.87)], athlete_2: [seg(4, '4', 0.86)] },
-  13: { athlete_1: [seg(1, '1', 0.95), seg(3, '3', 0.88)], athlete_2: [seg(1, '1', 0.94), seg(3, '3', 0.87)] },
-  14: { athlete_1: [seg(1, '1', 0.97), seg(3, '2', 0.90)], athlete_2: [seg(1, '1', 0.96), seg(3, '2', 0.89)] },
-  15: { athlete_1: [seg(1, '1', 0.99), seg(3, '2', 0.91)], athlete_2: [seg(1, '1', 0.98), seg(3, '2', 0.90)] },
+  1: { athlete_1: [seg(3, '6', 0.78)], athlete_2: [seg(3, '6', 0.76)] },
+  2: { athlete_1: [seg(3, '6', 0.79)], athlete_2: [seg(3, '6', 0.78)] },
+  3: { athlete_1: [seg(3, '5', 0.82)], athlete_2: [seg(3, '6', 0.80)] },
+  5: { athlete_1: [seg(3, '5', 0.82)], athlete_2: [seg(3, '5', 0.81)] },
+  6: { athlete_1: [seg(3, '5', 0.84)], athlete_2: [seg(3, '5', 0.83)] },
+  7: { athlete_1: [seg(3, '4', 0.86)], athlete_2: [seg(3, '5', 0.84)] },
+  9: { athlete_1: [seg(1, '1', 0.90), seg(2, '4', 0.83)], athlete_2: [seg(3, '4', 0.83)] },
+  10: { athlete_1: [seg(1, '1', 0.92), seg(2, '3', 0.85)], athlete_2: [seg(3, '4', 0.85)] },
+  11: { athlete_1: [seg(1, '1', 0.94), seg(2, '3', 0.87)], athlete_2: [seg(3, '4', 0.86)] },
+  13: { athlete_1: [seg(1, '1', 0.95), seg(2, '3', 0.88)], athlete_2: [seg(1, '1', 0.94), seg(2, '3', 0.87)] },
+  14: { athlete_1: [seg(1, '1', 0.97), seg(2, '2', 0.90)], athlete_2: [seg(1, '1', 0.96), seg(2, '2', 0.89)] },
+  15: { athlete_1: [seg(1, '1', 0.99), seg(2, '2', 0.91)], athlete_2: [seg(1, '1', 0.98), seg(2, '2', 0.90)] },
   17: { athlete_1: [seg(1, '1', 0.95), seg(2, '3', 0.85)], athlete_2: [seg(1, '1', 0.94), seg(2, '3', 0.84)] },
   18: { athlete_1: [seg(1, '1', 0.90), seg(2, '2', 0.80)], athlete_2: [seg(1, '1', 0.90), seg(2, '2', 0.80)] },
   19: { athlete_1: [seg(2, '2', 0.75)], athlete_2: [seg(2, '2', 0.75)] },
@@ -102,17 +109,17 @@ const BENCH_CONTROL_PCT: Record<number, { top: number; backoff: number; reps: st
  * Об'ємний жим лежачи з паузою (Тренування 3), відсотки від індивідуального Bench TM.
  */
 const BENCH_VOLUME_PLAN: Record<number, DualBenchPlan> = {
-  1: { athlete_1: [seg(4, '8', 0.70)], athlete_2: [seg(4, '8', 0.70)] },
-  2: { athlete_1: [seg(4, '8', 0.71)], athlete_2: [seg(4, '8', 0.71)] },
-  3: { athlete_1: [seg(4, '8', 0.73)], athlete_2: [seg(4, '8', 0.73)] },
+  1: { athlete_1: [seg(3, '8', 0.70)], athlete_2: [seg(3, '8', 0.70)] },
+  2: { athlete_1: [seg(3, '8', 0.71)], athlete_2: [seg(3, '8', 0.71)] },
+  3: { athlete_1: [seg(3, '8', 0.73)], athlete_2: [seg(3, '8', 0.73)] },
   4: { athlete_1: [seg(2, '6', 0.66)], athlete_2: [seg(2, '6', 0.66)] },
-  5: { athlete_1: [seg(4, '6', 0.75)], athlete_2: [seg(4, '6', 0.74)] },
-  6: { athlete_1: [seg(4, '6', 0.76)], athlete_2: [seg(4, '6', 0.75)] },
-  7: { athlete_1: [seg(4, '6', 0.78)], athlete_2: [seg(4, '6', 0.77)] },
+  5: { athlete_1: [seg(3, '6', 0.75)], athlete_2: [seg(3, '6', 0.74)] },
+  6: { athlete_1: [seg(3, '6', 0.76)], athlete_2: [seg(3, '6', 0.75)] },
+  7: { athlete_1: [seg(3, '6', 0.78)], athlete_2: [seg(3, '6', 0.77)] },
   8: { athlete_1: [seg(2, '5', 0.68)], athlete_2: [seg(2, '5', 0.68)] },
-  9: { athlete_1: [seg(4, '5', 0.78)], athlete_2: [seg(4, '5', 0.77)] },
-  10: { athlete_1: [seg(4, '5', 0.80)], athlete_2: [seg(4, '5', 0.79)] },
-  11: { athlete_1: [seg(4, '4', 0.81)], athlete_2: [seg(4, '4', 0.80)] },
+  9: { athlete_1: [seg(3, '5', 0.78)], athlete_2: [seg(3, '5', 0.77)] },
+  10: { athlete_1: [seg(3, '5', 0.80)], athlete_2: [seg(3, '5', 0.79)] },
+  11: { athlete_1: [seg(3, '4', 0.81)], athlete_2: [seg(3, '4', 0.80)] },
   12: { athlete_1: [seg(2, '4', 0.70)], athlete_2: [seg(2, '4', 0.70)] },
   13: { athlete_1: [seg(3, '4', 0.80)], athlete_2: [seg(3, '4', 0.80)] },
   14: { athlete_1: [seg(3, '4', 0.82)], athlete_2: [seg(3, '4', 0.81)] },
@@ -127,21 +134,21 @@ const BENCH_VOLUME_PLAN: Record<number, DualBenchPlan> = {
  * Важкий суворий підйом на біцепс (Тренування 1), відсотки від індивідуального Curl TM.
  */
 const CURL_STRENGTH_PLAN: Record<number, PercentSegment[]> = {
-  1: [seg(4, '5', 0.78)],
-  2: [seg(4, '5', 0.80)],
-  3: [seg(4, '4', 0.82)],
+  1: [seg(3, '5', 0.78)],
+  2: [seg(3, '5', 0.80)],
+  3: [seg(3, '4', 0.82)],
   4: [seg(2, '4', 0.70)],
-  5: [seg(4, '4', 0.82)],
-  6: [seg(4, '4', 0.84)],
-  7: [seg(4, '3', 0.86)],
+  5: [seg(3, '4', 0.82)],
+  6: [seg(3, '4', 0.84)],
+  7: [seg(3, '3', 0.86)],
   8: [seg(2, '3', 0.72)],
-  9: [seg(1, '1', 0.90), seg(3, '3', 0.84)],
-  10: [seg(1, '1', 0.92), seg(3, '3', 0.86)],
-  11: [seg(1, '1', 0.94), seg(3, '3', 0.88)],
+  9: [seg(1, '1', 0.90), seg(2, '3', 0.84)],
+  10: [seg(1, '1', 0.92), seg(2, '3', 0.86)],
+  11: [seg(1, '1', 0.94), seg(2, '3', 0.88)],
   12: [seg(2, '3', 0.74)],
-  13: [seg(1, '1', 0.95), seg(3, '2', 0.89)],
-  14: [seg(1, '1', 0.97), seg(3, '2', 0.91)],
-  15: [seg(1, '1', 0.99), seg(3, '2', 0.92)],
+  13: [seg(1, '1', 0.95), seg(2, '2', 0.89)],
+  14: [seg(1, '1', 0.97), seg(2, '2', 0.91)],
+  15: [seg(1, '1', 0.99), seg(2, '2', 0.92)],
   16: [seg(2, '2', 0.74)],
   17: [seg(1, '1', 0.95), seg(2, '2', 0.86)],
   18: [seg(2, '2', 0.82)],
@@ -321,8 +328,24 @@ function createWorkout(
     addExercise('calf_machine', `${sets}×12–15`, repeatSets(sets, '12–15'));
   }
 
-  function addDumbbellBicepsAccessory(variant: 'hammer_curls' | 'dumbbell_biceps_curl') {
+  function addBicepsAccessory(variant: BicepsAccessoryId) {
     const sets = reduced ? 2 : 3;
+    if (variant === 'biceps_machine') {
+      const w1 = calculatePreacherCurlWeight(maximums.athlete_1.strictCurlKg);
+      const w2 = calculatePreacherCurlWeight(maximums.athlete_2.strictCurlKg);
+      addExercise(
+        'biceps_machine',
+        `${sets}×10–12`,
+        repeatSets(sets, '10–12', { athleteLoads: { athlete_1: w1, athlete_2: w2 } }),
+        {
+          loadUnit: 'barbell_total',
+          barbellTotalWeight: true,
+          note: 'Лавка Скотта / тренажер біцепса (вага загалом, авто від TM біцепса). Чиста ізоляція без ривків, лікті притиснуті до опори.',
+        },
+      );
+      return;
+    }
+
     const isHammer = variant === 'hammer_curls';
     const w1 = isHammer
       ? calculateHammerCurlDumbbellWeight(maximums.athlete_1.strictCurlKg)
@@ -435,8 +458,8 @@ function createWorkout(
       },
     );
 
-    // Чергування допоміжного біцепса гантелями: непарні тижні — молоти, парні — гантелі з супінацією
-    addDumbbellBicepsAccessory(week % 2 === 1 ? 'hammer_curls' : 'dumbbell_biceps_curl');
+    // Чергування допоміжного біцепса по тижнях: молоти → Скотт → гантелі стоячи
+    addBicepsAccessory(BICEPS_ACCESSORY_ROTATION[(week - 1) % BICEPS_ACCESSORY_ROTATION.length]);
 
     const chinupSets = reduced ? 2 : 3;
     addExercise('chinups_supinated', `${chinupSets}×6–8`, repeatSets(chinupSets, '6–8'), {
@@ -512,8 +535,8 @@ function createWorkout(
     addExercise('chest_supported_row', `${rowSets}×8–12`, repeatSets(rowSets, '8–12'), {
       note: 'Тяга гантелей із грудьми на похилій лавці — укріплює верх спини для жорсткого мосту в жимі.',
     });
-    // Протилежний варіант допоміжного біцепса гантелями (чергується з тренуванням 1)
-    addDumbbellBicepsAccessory(week % 2 === 1 ? 'dumbbell_biceps_curl' : 'hammer_curls');
+    // Наступний варіант допоміжного біцепса (чергується з тренуванням 1: молоти / Скотт / гантелі)
+    addBicepsAccessory(BICEPS_ACCESSORY_ROTATION[week % BICEPS_ACCESSORY_ROTATION.length]);
     const rearDeltSets = reduced ? 2 : 3;
     addExercise('rear_delt_fly', `${rearDeltSets}×12–18`, repeatSets(rearDeltSets, '12–18'), {
       note: 'Акцент на задню дельту для балансу та здоров’я плечових суглобів.',

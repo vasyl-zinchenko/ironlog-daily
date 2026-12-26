@@ -18,6 +18,7 @@ import {
   getSessionAnalytics,
   getSessionVolumeAnalytics,
 } from '../../composables/progressAnalytics';
+import RankAnalysisPanel from './RankAnalysisPanel.vue';
 
 Chart.register(LineController, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
@@ -32,6 +33,8 @@ const props = defineProps<{
   benchFederationOverride?: string;
   baselineStorageKeyOverride?: string;
   hideCategoryControls?: boolean;
+  defaultBodyweightKg?: number;
+  bodyweightStorageKeyOverride?: string;
 }>();
 
 const emit = defineEmits<{
@@ -121,6 +124,22 @@ function handleTmChange(field: 'benchPressKg' | 'strictCurlKg', event: Event) {
 }
 const benchSingle = computed(() => getBestSingle(props.logs, 'bench_press_paused'));
 const curlSingle = computed(() => getBestSingle(props.logs, 'strict_barbell_curl'));
+const effectiveBenchMetric = computed(() => {
+  const bestLogged = Math.max(benchSingle.value?.weightKg ?? 0, benchPoints.value.at(-1)?.e1rm ?? 0);
+  if (bestLogged > 0) {
+    return { valueKg: Math.round(bestLogged * 10) / 10, label: 'e1RM / факт' };
+  }
+  return { valueKg: props.trainingMaximums?.benchPressKg ?? 0, label: 'від TM' };
+});
+const effectiveCurlMetric = computed(() => {
+  const bestLogged = Math.max(curlSingle.value?.weightKg ?? 0, curlPoints.value.at(-1)?.e1rm ?? 0);
+  if (bestLogged > 0) {
+    return { valueKg: Math.round(bestLogged * 10) / 10, label: 'e1RM / факт' };
+  }
+  return { valueKg: props.trainingMaximums?.strictCurlKg ?? 0, label: 'від TM' };
+});
+const rankStorageKey = computed(() => props.bodyweightStorageKeyOverride ?? `admin_${props.athleteId}`);
+const rankDefaultBodyweight = computed(() => props.defaultBodyweightKg ?? 82);
 const athleteName = computed(() =>
   props.athleteNameOverride ?? (props.athleteId === 'athlete_1' ? 'Василь' : 'Роман'),
 );
@@ -361,6 +380,16 @@ onUnmounted(() => {
       </article>
       <article><strong>Останнє тренування з даними</strong><span>{{ lastTrainingDate ?? 'Немає даних' }}</span></article>
     </div>
+
+    <RankAnalysisPanel
+      :athlete-storage-key="rankStorageKey"
+      :default-bodyweight-kg="rankDefaultBodyweight"
+      :bench-one-rm-kg="effectiveBenchMetric.valueKg"
+      :bench-source-label="effectiveBenchMetric.label"
+      :curl-one-rm-kg="effectiveCurlMetric.valueKg"
+      :curl-source-label="effectiveCurlMetric.label"
+    />
+
     <div class="chart-grid">
       <article class="chart-card">
         <h4>Жим із паузою — розрахунковий максимум (e1RM)</h4>

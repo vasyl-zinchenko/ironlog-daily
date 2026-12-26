@@ -212,7 +212,19 @@ function recordActualExerciseLogs(): string[] {
     for (const exercise of currentProgram.value.exercises) {
       if (exercise.id !== 'bench_press_paused' && exercise.id !== 'strict_barbell_curl') continue;
       const prescription = currentProgram.value.exercisePrescriptions[exercise.id];
-      const actualSets = (athleteActuals[exercise.id] ?? []).filter((set) =>
+      const finalPlannedSets = (prescription?.sets ?? []).map((set) => ({
+        weightKg: set.athleteLoads?.[athleteId] ?? set.sharedLoadKg,
+        reps: Number(String(set.athleteReps?.[athleteId] ?? set.reps).match(/\d+/)?.[0] ?? 0),
+      }));
+      const resolvedSets: ActualSetInput[] = finalPlannedSets.map((planned, index) => {
+        const edited = athleteActuals[exercise.id]?.[index];
+        if (edited) return edited;
+        return {
+          weightKg: planned.weightKg ?? 0,
+          reps: planned.reps,
+        };
+      });
+      const actualSets = resolvedSets.filter((set) =>
         Number.isFinite(set.weightKg)
         && set.weightKg > 0
         && Number.isFinite(set.reps)
@@ -220,10 +232,6 @@ function recordActualExerciseLogs(): string[] {
       );
       if (actualSets.length === 0) continue;
       hasAnyActualSet = true;
-      const finalPlannedSets = (prescription?.sets ?? []).map((set) => ({
-        weightKg: set.athleteLoads?.[athleteId] ?? set.sharedLoadKg,
-        reps: Number(String(set.athleteReps?.[athleteId] ?? set.reps).match(/\d+/)?.[0] ?? 0),
-      }));
       const currentWeightKg = finalPlannedSets.find((set) => set.weightKg !== undefined)?.weightKg ?? 0;
       const phaseProtected = [4, 8, 12, 16, 17, 18, 19, 20].includes(currentProgram.value.weekNumber);
       if (prescription?.isControlTest) {
