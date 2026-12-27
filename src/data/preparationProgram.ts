@@ -1,4 +1,5 @@
 import { EXERCISE_LIBRARY } from './exercises';
+import { resolveTemplateWeek } from './dynamicCycle';
 import type { Exercise } from '../types/exercise';
 import type {
   AthleteId,
@@ -275,7 +276,9 @@ function createWorkout(
   maximums: ProgramMaximumsByAthlete = DEFAULT_TRAINING_MAXIMUMS,
   macrocycle = 1,
   goalWeights?: ProgramGoalsByAthlete,
+  displayWeek?: number,
 ): TrainingWorkout {
+  const shownWeek = displayWeek ?? week;
   const exercisePrescriptions: Record<string, ExercisePrescription> = {};
   const exercises: Exercise[] = [];
   const reduced = DELOAD_WEEKS.has(week) || week >= 17;
@@ -415,10 +418,10 @@ function createWorkout(
       id: `training_v${PREPARATION_PROGRAM_VERSION}_c${macrocycle}_${String(sequenceNumber).padStart(2, '0')}`,
       sequenceNumber,
       cycleNumber: macrocycle,
-      weekNumber: week,
+      weekNumber: shownWeek,
       workoutType,
       title: `Проходка / Змагальний день (Цикл ${macrocycle})`,
-      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} • ТИЖДЕНЬ 20`,
+      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} • ТИЖДЕНЬ ${shownWeek}`,
       emphasis: 'Фіксуйте фактичні 1×1. Після завершення відкриється наступний цикл від вашого актуального TM.',
       approxMinutes: 45,
       muscleGroupsText: 'Жим лежачи • Суворий підйом на біцепс',
@@ -600,10 +603,10 @@ function createWorkout(
       : `training_v${PREPARATION_PROGRAM_VERSION}_c${macrocycle}_${String(sequenceNumber).padStart(2, '0')}`,
     sequenceNumber,
     cycleNumber: macrocycle,
-    weekNumber: week,
+    weekNumber: shownWeek,
     workoutType,
     title: reduced ? `${title} — полегшено` : title,
-    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} • ТИЖДЕНЬ ${week}`,
+    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(sequenceNumber).padStart(2, '0')} • ТИЖДЕНЬ ${shownWeek}`,
     emphasis: getPhaseLabel(week),
     approxMinutes: 45,
     muscleGroupsText: muscles[workoutType],
@@ -642,30 +645,42 @@ export function getPreparationWorkout(
   maximums?: ProgramMaximumsByAthlete,
   macrocycle = 1,
   goalWeights?: ProgramGoalsByAthlete,
+  extraWeeks = 0,
 ): TrainingWorkout {
-  const normalizedSeq = ((sequenceNumber - 1) % TOTAL_PROGRAM_SESSIONS + TOTAL_PROGRAM_SESSIONS) % TOTAL_PROGRAM_SESSIONS + 1;
-  const baseWorkout = PREPARATION_PROGRAM[normalizedSeq - 1];
-  if (!baseWorkout) {
-    throw new RangeError(`Невідомий номер тренування: ${sequenceNumber}.`);
-  }
-  const effectiveLegId: LegExerciseId =
-    legExerciseId && (baseWorkout.workoutType === '2' || baseWorkout.workoutType === '5')
-      ? legExerciseId
-      : (baseWorkout.exercises.find((e) => e.id === 'leg_press' || e.id === 'split_squat')?.id as LegExerciseId | undefined) ?? 'leg_press';
+  const safeExtra = Math.max(0, Math.trunc(extraWeeks));
+  const totalPreCompWeeks = 19 + safeExtra;
+  const totalSessions = totalPreCompWeeks * 5 + 1;
+  const normalizedSeq = ((sequenceNumber - 1) % totalSessions + totalSessions) % totalSessions + 1;
+  const isCompetition = normalizedSeq === totalSessions;
+  const displayWeek = isCompetition ? totalPreCompWeeks + 1 : Math.floor((normalizedSeq - 1) / 5) + 1;
+  const templateWeek = isCompetition ? 20 : resolveTemplateWeek(displayWeek, totalPreCompWeeks);
+  const workoutType: PreparationWorkoutType = isCompetition
+    ? 'competition'
+    : WORKOUT_TYPES[(normalizedSeq - 1) % 5];
 
-  if (!maximums && !goalWeights && macrocycle === 1) {
-    if (!legExerciseId || (baseWorkout.workoutType !== '2' && baseWorkout.workoutType !== '5')) {
+  const defaultLegId: LegExerciseId = (Math.floor((normalizedSeq - 1) / 5) + (workoutType === '5' ? 1 : 0)) % 2 === 0
+    ? 'leg_press'
+    : 'split_squat';
+  const effectiveLegId: LegExerciseId =
+    legExerciseId && (workoutType === '2' || workoutType === '5')
+      ? legExerciseId
+      : defaultLegId;
+
+  if (!maximums && !goalWeights && macrocycle === 1 && safeExtra === 0) {
+    const baseWorkout = PREPARATION_PROGRAM[normalizedSeq - 1];
+    if (baseWorkout && (!legExerciseId || (workoutType !== '2' && workoutType !== '5'))) {
       return baseWorkout;
     }
   }
 
   return createWorkout(
     normalizedSeq,
-    baseWorkout.weekNumber,
-    baseWorkout.workoutType,
+    templateWeek,
+    workoutType,
     effectiveLegId,
     maximums ?? DEFAULT_TRAINING_MAXIMUMS,
     Math.max(1, Math.trunc(macrocycle)),
     goalWeights,
+    displayWeek,
   );
 }

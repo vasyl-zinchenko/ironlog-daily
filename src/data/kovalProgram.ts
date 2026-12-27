@@ -1,4 +1,5 @@
 import { EXERCISE_LIBRARY } from './exercises';
+import { resolveTemplateWeek } from './dynamicCycle';
 import {
   calculateDumbbellCurlWeight,
   calculateHammerCurlDumbbellWeight,
@@ -154,11 +155,16 @@ export function getKovalWorkout(
   legExerciseId: LegExerciseId = 'leg_press',
   tm: AthleteTrainingMaximums = KOVAL_DEFAULT_TM,
   macrocycle = 1,
+  extraWeeks = 0,
 ): TrainingWorkout {
+  const safeExtra = Math.max(0, Math.trunc(extraWeeks));
+  const totalPreCompWeeks = 19 + safeExtra;
+  const totalSessions = totalPreCompWeeks * 4 + 1;
   const normalizedSeq =
-    (((sequenceNumber - 1) % KOVAL_SESSIONS_PER_CYCLE) + KOVAL_SESSIONS_PER_CYCLE) % KOVAL_SESSIONS_PER_CYCLE + 1;
-  const isCompetition = normalizedSeq === KOVAL_SESSIONS_PER_CYCLE;
-  const week = isCompetition ? 20 : Math.floor((normalizedSeq - 1) / 4) + 1;
+    (((sequenceNumber - 1) % totalSessions) + totalSessions) % totalSessions + 1;
+  const isCompetition = normalizedSeq === totalSessions;
+  const displayWeek = isCompetition ? totalPreCompWeeks + 1 : Math.floor((normalizedSeq - 1) / 4) + 1;
+  const week = isCompetition ? 20 : resolveTemplateWeek(displayWeek, totalPreCompWeeks);
   const workoutType: PreparationWorkoutType = isCompetition
     ? 'competition'
     : KOVAL_WORKOUT_TYPES[(normalizedSeq - 1) % 4];
@@ -209,10 +215,10 @@ export function getKovalWorkout(
       id: `koval_v${KOVAL_PROGRAM_VERSION}_c${macrocycle}_${String(normalizedSeq).padStart(2, '0')}`,
       sequenceNumber: normalizedSeq,
       cycleNumber: macrocycle,
-      weekNumber: week,
+      weekNumber: displayWeek,
       workoutType,
       title: `Проходка: ціль 115 кг AWPC (Цикл ${macrocycle})`,
-      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')} • ТИЖДЕНЬ 20`,
+      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')} • ТИЖДЕНЬ ${displayWeek}`,
       emphasis: 'Фіксуйте фактичний 1×1. Після завершення відкриється наступний цикл від актуального TM.',
       approxMinutes: 45,
       muscleGroupsText: 'Жим лежачи • Суворий біцепс',
@@ -386,10 +392,10 @@ export function getKovalWorkout(
     id: `koval_v${KOVAL_PROGRAM_VERSION}_c${macrocycle}_${String(normalizedSeq).padStart(2, '0')}`,
     sequenceNumber: normalizedSeq,
     cycleNumber: macrocycle,
-    weekNumber: week,
+    weekNumber: displayWeek,
     workoutType,
     title: reduced ? `${title} — полегшено` : title,
-    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')} • ТИЖДЕНЬ ${week}`,
+    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')} • ТИЖДЕНЬ ${displayWeek}`,
     emphasis: getPhaseLabel(week),
     approxMinutes: 45,
     muscleGroupsText: muscles[kovalType],

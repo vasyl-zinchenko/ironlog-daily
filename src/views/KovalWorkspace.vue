@@ -7,11 +7,9 @@ import WorkoutExerciseCard from '../components/workout/WorkoutExerciseCard.vue';
 import FinishDayButton from '../components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from '../components/workout/FinishDayConfirmationModal.vue';
 import ProgressPanel from '../components/workout/ProgressPanel.vue';
-import ScheduleView, {
-  buildScheduleExercises,
-  projectTmForWeek,
-} from './ScheduleView.vue';
+import ScheduleView, { buildScheduleExercises } from './ScheduleView.vue';
 import type { ScheduleDayItem } from './ScheduleView.vue';
+import { projectDynamicTmForWeek, resolveTemplateWeek } from '../data/dynamicCycle';
 import { useKovalProgram } from '../composables/useKovalProgram';
 import {
   calculateTmAdjustment,
@@ -21,7 +19,6 @@ import {
   getKovalSessionType,
   getKovalWorkout,
   KOVAL_BENCH_GOAL_KG,
-  KOVAL_SESSIONS_PER_CYCLE,
 } from '../data/kovalProgram';
 import type { ActualSetInput, ExerciseAdaptiveLog } from '../types/workout';
 
@@ -30,6 +27,7 @@ const {
   currentProgram,
   nextProgram,
   formattedProgramNumber,
+  extraWeeks,
   totalProgramsCount,
   todayDateInfo,
   restRecommendation,
@@ -58,19 +56,33 @@ const completedExercises = ref<Record<string, boolean>>({});
 
 const scheduleDays = computed<ScheduleDayItem[]>(() => {
   const currWeek = currentProgram.value.weekNumber;
-  return Array.from({ length: KOVAL_SESSIONS_PER_CYCLE }, (_, i) => {
+  const totalSessions = totalProgramsCount.value;
+  const totalPreCompWeeks = 19 + extraWeeks.value;
+  return Array.from({ length: totalSessions }, (_, i) => {
     const seq = i + 1;
-    const targetWeek =
-      seq === KOVAL_SESSIONS_PER_CYCLE ? 20 : Math.floor((seq - 1) / 4) + 1;
-    const projectedTm = projectTmForWeek(
+    const isGoalDay = seq === totalSessions;
+    const targetDisplayWeek = isGoalDay
+      ? totalPreCompWeeks + 1
+      : Math.floor((seq - 1) / 4) + 1;
+    const templateWeek = isGoalDay
+      ? 20
+      : resolveTemplateWeek(targetDisplayWeek, totalPreCompWeeks);
+    const projectedTm = projectDynamicTmForWeek(
       trainingMaximums.value,
       currWeek,
-      targetWeek,
+      targetDisplayWeek,
+      totalPreCompWeeks,
       2.5,
       0.5,
       { benchGoalKg: KOVAL_BENCH_GOAL_KG },
     );
-    const w = getKovalWorkout(seq, 'leg_press', projectedTm, macrocycle.value);
+    const w = getKovalWorkout(
+      seq,
+      'leg_press',
+      projectedTm,
+      macrocycle.value,
+      extraWeeks.value,
+    );
     return {
       sequenceNumber: seq,
       weekNumber: w.weekNumber,
@@ -78,9 +90,9 @@ const scheduleDays = computed<ScheduleDayItem[]>(() => {
       emphasis: w.emphasis,
       exercises: buildScheduleExercises(w, 'athlete_1'),
       isDeloadControl:
-        [4, 8, 12, 16].includes(w.weekNumber) && w.workoutType === '1',
-      isPeak: w.weekNumber === 15 && w.workoutType === '1',
-      isGoalDay: seq === KOVAL_SESSIONS_PER_CYCLE,
+        [4, 8, 12, 16].includes(templateWeek) && w.workoutType === '1',
+      isPeak: templateWeek === 15 && w.workoutType === '1',
+      isGoalDay,
     };
   });
 });

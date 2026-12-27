@@ -2,9 +2,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   DEFAULT_TRAINING_MAXIMUMS,
   getPreparationWorkout,
-  PREPARATION_PROGRAM,
   PREPARATION_PROGRAM_VERSION,
 } from '../data/preparationProgram';
+import { computeExtraWeeksForGoal } from '../data/dynamicCycle';
 import type { LegExerciseId, ProgramGoalsByAthlete, ProgramMaximumsByAthlete } from '../data/preparationProgram';
 import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
 import type {
@@ -113,7 +113,7 @@ function normalizeAthleteProgress(value: unknown, athleteId: AthleteId): Athlete
   }
 
   const index = typeof value.currentIndex === 'number' && Number.isFinite(value.currentIndex)
-    ? Math.max(0, Math.min(PREPARATION_PROGRAM.length - 1, Math.trunc(value.currentIndex)))
+    ? Math.max(0, Math.min(200, Math.trunc(value.currentIndex)))
     : INITIAL_CURRENT_INDEX;
   const history: Record<string, WorkoutHistoryEntry> = {};
   if (isRecord(value.history)) {
@@ -241,7 +241,7 @@ export function usePreparationProgram() {
     set: (index: number) => {
       athleteProgress.value[selectedAthlete.value].currentIndex = Math.max(
         0,
-        Math.min(PREPARATION_PROGRAM.length - 1, Math.trunc(index)),
+        Math.min(totalProgramsCount.value - 1, Math.trunc(index)),
       );
     },
   });
@@ -271,6 +271,20 @@ export function usePreparationProgram() {
     },
   }));
 
+  const extraWeeks = computed(() => {
+    const athleteId = selectedAthlete.value;
+    const currWeek = Math.floor(athleteProgress.value[athleteId].currentIndex / 5) + 1;
+    return computeExtraWeeksForGoal({
+      currentTmKg: liveMaximums.value[athleteId].benchPressKg,
+      goalKg: liveGoalWeights.value[athleteId]?.benchGoalKg,
+      currentDisplayWeek: currWeek,
+      stepPerWorkingWeek: 2.5,
+      peakAllowanceKg: 2.5,
+    });
+  });
+
+  const totalProgramsCount = computed(() => (19 + extraWeeks.value) * 5 + 1);
+
   const currentProgram = computed(() =>
     getPreparationWorkout(
       currentIndex.value + 1,
@@ -278,10 +292,11 @@ export function usePreparationProgram() {
       liveMaximums.value,
       macrocycle.value,
       liveGoalWeights.value,
+      extraWeeks.value,
     ),
   );
   const nextProgram = computed(() => {
-    const isLastInCycle = currentIndex.value >= PREPARATION_PROGRAM.length - 1;
+    const isLastInCycle = currentIndex.value >= totalProgramsCount.value - 1;
     const nextSeq = isLastInCycle ? 1 : currentIndex.value + 2;
     const nextCycle = isLastInCycle ? macrocycle.value + 1 : macrocycle.value;
     return getPreparationWorkout(
@@ -290,6 +305,7 @@ export function usePreparationProgram() {
       liveMaximums.value,
       nextCycle,
       liveGoalWeights.value,
+      extraWeeks.value,
     );
   });
 
@@ -614,7 +630,7 @@ export function usePreparationProgram() {
   }
 
   function transitionToNextWorkout(): boolean {
-    const wrappedToNewCycle = currentIndex.value >= PREPARATION_PROGRAM.length - 1;
+    const wrappedToNewCycle = currentIndex.value >= totalProgramsCount.value - 1;
     const nextIndex = wrappedToNewCycle ? 0 : currentIndex.value + 1;
     if (wrappedToNewCycle) {
       macrocycle.value += 1;
@@ -695,7 +711,7 @@ export function usePreparationProgram() {
       athleteProgress.value.athlete_2.currentIndex = prevIndex;
     } else if (macrocycle.value > 1) {
       macrocycle.value -= 1;
-      const lastIndex = PREPARATION_PROGRAM.length - 1;
+      const lastIndex = totalProgramsCount.value - 1;
       athleteProgress.value.athlete_1.currentIndex = lastIndex;
       athleteProgress.value.athlete_2.currentIndex = lastIndex;
     }
@@ -730,7 +746,8 @@ export function usePreparationProgram() {
     currentProgram,
     nextProgram,
     formattedProgramNumber,
-    totalProgramsCount: PREPARATION_PROGRAM.length,
+    extraWeeks,
+    totalProgramsCount,
     todayDateInfo,
     restRecommendation,
     notificationMessage,

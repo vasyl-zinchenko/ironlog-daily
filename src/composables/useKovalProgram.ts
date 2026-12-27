@@ -4,8 +4,8 @@ import {
   KOVAL_BENCH_GOAL_KG,
   KOVAL_DEFAULT_TM,
   KOVAL_PROGRAM_VERSION,
-  KOVAL_SESSIONS_PER_CYCLE,
 } from '../data/kovalProgram';
+import { computeExtraWeeksForGoal } from '../data/dynamicCycle';
 import type { AthleteTrainingMaximums, LegExerciseId } from '../data/preparationProgram';
 import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
 import type { AthleteGoalStatus, WorkoutHistoryEntry } from './usePreparationProgram';
@@ -51,17 +51,37 @@ export function useKovalProgram() {
     return completedLegSessions.at(-1)?.legExerciseId === 'leg_press' ? 'split_squat' : 'leg_press';
   }
 
+  const extraWeeks = computed(() => {
+    const currWeek = Math.floor(currentIndex.value / 4) + 1;
+    return computeExtraWeeksForGoal({
+      currentTmKg: trainingMaximums.value.benchPressKg,
+      goalKg: KOVAL_BENCH_GOAL_KG,
+      currentDisplayWeek: currWeek,
+      stepPerWorkingWeek: 2.5,
+      peakAllowanceKg: 2.5,
+    });
+  });
+
+  const totalProgramsCount = computed(() => (19 + extraWeeks.value) * 4 + 1);
+
   const currentProgram = computed(() =>
-    getKovalWorkout(currentIndex.value + 1, getNextLegExerciseId(), trainingMaximums.value, macrocycle.value),
+    getKovalWorkout(
+      currentIndex.value + 1,
+      getNextLegExerciseId(),
+      trainingMaximums.value,
+      macrocycle.value,
+      extraWeeks.value,
+    ),
   );
 
   const nextProgram = computed(() => {
-    const isLast = currentIndex.value >= KOVAL_SESSIONS_PER_CYCLE - 1;
+    const isLast = currentIndex.value >= totalProgramsCount.value - 1;
     return getKovalWorkout(
       isLast ? 1 : currentIndex.value + 2,
       getNextLegExerciseId(),
       trainingMaximums.value,
       isLast ? macrocycle.value + 1 : macrocycle.value,
+      extraWeeks.value,
     );
   });
 
@@ -171,7 +191,7 @@ export function useKovalProgram() {
             macrocycle.value = Math.trunc(parsed.macrocycle);
           }
           if (typeof parsed.currentIndex === 'number' && Number.isFinite(parsed.currentIndex)) {
-            currentIndex.value = Math.max(0, Math.min(KOVAL_SESSIONS_PER_CYCLE - 1, Math.trunc(parsed.currentIndex)));
+            currentIndex.value = Math.max(0, Math.min(200, Math.trunc(parsed.currentIndex)));
           }
           if (isRecord(parsed.history)) {
             history.value = parsed.history as Record<string, WorkoutHistoryEntry>;
@@ -254,7 +274,7 @@ export function useKovalProgram() {
   function finishWorkout(extraNote?: string) {
     const finishedNumber = currentProgram.value.sequenceNumber;
     const finishedCycle = macrocycle.value;
-    const wrapped = currentIndex.value >= KOVAL_SESSIONS_PER_CYCLE - 1;
+    const wrapped = currentIndex.value >= totalProgramsCount.value - 1;
     if (wrapped) {
       macrocycle.value += 1;
       currentIndex.value = 0;
@@ -280,7 +300,7 @@ export function useKovalProgram() {
       currentIndex.value -= 1;
     } else if (macrocycle.value > 1) {
       macrocycle.value -= 1;
-      currentIndex.value = KOVAL_SESSIONS_PER_CYCLE - 1;
+      currentIndex.value = totalProgramsCount.value - 1;
     }
 
     isTransitioning.value = true;
@@ -306,7 +326,8 @@ export function useKovalProgram() {
     currentProgram,
     nextProgram,
     formattedProgramNumber,
-    totalProgramsCount: KOVAL_SESSIONS_PER_CYCLE,
+    extraWeeks,
+    totalProgramsCount,
     todayDateInfo,
     restRecommendation,
     notificationMessage,

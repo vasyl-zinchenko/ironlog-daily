@@ -282,11 +282,11 @@ onUnmounted(() => {
         v-if="showScrollTop"
         type="button"
         class="scroll-top-fab"
+        title="На початок"
         aria-label="Повернутися на початок списку"
         @click="scrollToTop"
       >
-        <ArrowUp :size="16" />
-        <span>На початок</span>
+        <ArrowUp :size="20" />
       </button>
     </transition>
   </main>
@@ -650,14 +650,14 @@ onUnmounted(() => {
   z-index: 40;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 14px;
-  border-radius: 999px;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid var(--button-active-border);
   background: var(--button-active-surface);
   color: var(--button-active-text);
-  font-size: 0.8rem;
-  font-weight: 800;
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   transition: transform 0.16s ease, opacity 0.2s ease;

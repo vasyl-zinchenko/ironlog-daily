@@ -5,8 +5,9 @@ import PwaInstallBanner from './components/common/PwaInstallBanner.vue';
 import WorkoutHero from './components/workout/WorkoutHero.vue';
 import WorkoutExerciseCard from './components/workout/WorkoutExerciseCard.vue';
 import ProgressView from './views/ProgressView.vue';
-import ScheduleView, { buildScheduleExercises, projectTmForWeek } from './views/ScheduleView.vue';
+import ScheduleView, { buildScheduleExercises } from './views/ScheduleView.vue';
 import type { ScheduleDayItem } from './views/ScheduleView.vue';
+import { projectDynamicTmForWeek, resolveTemplateWeek } from './data/dynamicCycle';
 import LoginView from './views/LoginView.vue';
 import KovalWorkspace from './views/KovalWorkspace.vue';
 import FinishDayButton from './components/common/FinishDayButton.vue';
@@ -17,7 +18,6 @@ import { calculateTmAdjustment, evaluateExerciseLoad } from './composables/adapt
 import {
   getPreparationSessionType,
   getPreparationWorkout,
-  PREPARATION_PROGRAM,
 } from './data/preparationProgram';
 import type { ActualSetInput, AthleteId, ExerciseAdaptiveLog } from './types/workout';
 
@@ -31,6 +31,7 @@ const {
   liveGoalWeights,
   nextProgram,
   formattedProgramNumber,
+  extraWeeks,
   totalProgramsCount,
   todayDateInfo,
   restRecommendation,
@@ -101,21 +102,27 @@ const adminScheduleDays = computed<ScheduleDayItem[]>(() => {
   };
   const currWeek = currentProgram.value.weekNumber;
   const goals = liveGoalWeights.value;
-  return PREPARATION_PROGRAM.map((base) => {
+  const totalSessions = totalProgramsCount.value;
+  const totalPreCompWeeks = 19 + extraWeeks.value;
+  return Array.from({ length: totalSessions }, (_, i) => {
+    const seq = i + 1;
+    const isGoalDay = seq === totalSessions;
+    const targetDisplayWeek = isGoalDay ? totalPreCompWeeks + 1 : Math.floor((seq - 1) / 5) + 1;
+    const templateWeek = isGoalDay ? 20 : resolveTemplateWeek(targetDisplayWeek, totalPreCompWeeks);
     const projectedMax = {
-      athlete_1: projectTmForWeek(baseMax.athlete_1, currWeek, base.weekNumber, 2.5, 1.5, goals.athlete_1),
-      athlete_2: projectTmForWeek(baseMax.athlete_2, currWeek, base.weekNumber, 2.5, 1.5, goals.athlete_2),
+      athlete_1: projectDynamicTmForWeek(baseMax.athlete_1, currWeek, targetDisplayWeek, totalPreCompWeeks, 2.5, 1.5, goals.athlete_1),
+      athlete_2: projectDynamicTmForWeek(baseMax.athlete_2, currWeek, targetDisplayWeek, totalPreCompWeeks, 2.5, 1.5, goals.athlete_2),
     };
-    const w = getPreparationWorkout(base.sequenceNumber, undefined, projectedMax, macrocycle.value, goals);
+    const w = getPreparationWorkout(seq, undefined, projectedMax, macrocycle.value, goals, extraWeeks.value);
     return {
       sequenceNumber: w.sequenceNumber,
       weekNumber: w.weekNumber,
       title: w.title,
       emphasis: w.emphasis,
       exercises: buildScheduleExercises(w, selectedAthlete.value, { highlightCurl: true }),
-      isDeloadControl: [4, 8, 12, 16].includes(w.weekNumber) && (w.workoutType === '1' || w.workoutType === '4'),
-      isPeak: w.weekNumber === 15 && w.workoutType === '1',
-      isGoalDay: w.sequenceNumber === totalProgramsCount,
+      isDeloadControl: [4, 8, 12, 16].includes(templateWeek) && (w.workoutType === '1' || w.workoutType === '4'),
+      isPeak: templateWeek === 15 && w.workoutType === '1',
+      isGoalDay,
     };
   });
 });
@@ -124,7 +131,7 @@ const adminGoalSummaryText = computed(() => {
   const name = selectedAthlete.value === 'athlete_1' ? 'Василь' : 'Роман';
   const bench = goalStatus.value.benchGoalKg ? `жим ${goalStatus.value.benchGoalKg} кг` : 'жим —';
   const curl = goalStatus.value.curlGoalKg ? `біцепс ${goalStatus.value.curlGoalKg} кг` : '';
-  return `Цілі (${name}): ${[bench, curl].filter(Boolean).join(' • ')} — проходка #${totalProgramsCount}`;
+  return `Цілі (${name}): ${[bench, curl].filter(Boolean).join(' • ')} — проходка #${totalProgramsCount.value}`;
 });
 
 onMounted(() => {
