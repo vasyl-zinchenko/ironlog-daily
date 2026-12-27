@@ -28,6 +28,7 @@ const {
   selectedAthlete,
   macrocycle,
   goalStatus,
+  liveGoalWeights,
   nextProgram,
   formattedProgramNumber,
   totalProgramsCount,
@@ -99,12 +100,13 @@ const adminScheduleDays = computed<ScheduleDayItem[]>(() => {
     },
   };
   const currWeek = currentProgram.value.weekNumber;
+  const goals = liveGoalWeights.value;
   return PREPARATION_PROGRAM.map((base) => {
     const projectedMax = {
-      athlete_1: projectTmForWeek(baseMax.athlete_1, currWeek, base.weekNumber, 2.5, 1.5),
-      athlete_2: projectTmForWeek(baseMax.athlete_2, currWeek, base.weekNumber, 2.5, 1.5),
+      athlete_1: projectTmForWeek(baseMax.athlete_1, currWeek, base.weekNumber, 2.5, 1.5, goals.athlete_1),
+      athlete_2: projectTmForWeek(baseMax.athlete_2, currWeek, base.weekNumber, 2.5, 1.5, goals.athlete_2),
     };
-    const w = getPreparationWorkout(base.sequenceNumber, undefined, projectedMax, macrocycle.value);
+    const w = getPreparationWorkout(base.sequenceNumber, undefined, projectedMax, macrocycle.value, goals);
     return {
       sequenceNumber: w.sequenceNumber,
       weekNumber: w.weekNumber,

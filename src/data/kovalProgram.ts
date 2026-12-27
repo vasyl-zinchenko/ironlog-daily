@@ -183,7 +183,7 @@ export function getKovalWorkout(
   }
 
   if (workoutType === 'competition') {
-    const benchAttempt = roundToIncrement(tm.benchPressKg, 2.5);
+    const benchAttempt = Math.max(roundToIncrement(tm.benchPressKg, 2.5), KOVAL_BENCH_GOAL_KG);
     const curlAttempt = roundToIncrement(tm.strictCurlKg * 1.03, 0.5);
     addExercise(
       'bench_press_paused',

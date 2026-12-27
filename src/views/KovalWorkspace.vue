@@ -68,6 +68,7 @@ const scheduleDays = computed<ScheduleDayItem[]>(() => {
       targetWeek,
       2.5,
       0.5,
+      { benchGoalKg: KOVAL_BENCH_GOAL_KG },
     );
     const w = getKovalWorkout(seq, 'leg_press', projectedTm, macrocycle.value);
     return {

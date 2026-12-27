@@ -5,7 +5,7 @@ import {
   PREPARATION_PROGRAM,
   PREPARATION_PROGRAM_VERSION,
 } from '../data/preparationProgram';
-import type { LegExerciseId, ProgramMaximumsByAthlete } from '../data/preparationProgram';
+import type { LegExerciseId, ProgramGoalsByAthlete, ProgramMaximumsByAthlete } from '../data/preparationProgram';
 import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
 import type {
   AthleteId,
@@ -260,14 +260,37 @@ export function usePreparationProgram() {
     athlete_2: athleteProgress.value.athlete_2.trainingMaximums,
   }));
 
+  const liveGoalWeights = computed<ProgramGoalsByAthlete>(() => ({
+    athlete_1: {
+      benchGoalKg: resolveGoalKg('athlete_1', 'benchCategory', athleteProgress.value.athlete_1.targetCategories.benchCategory),
+      curlGoalKg: resolveGoalKg('athlete_1', 'curlCategory', athleteProgress.value.athlete_1.targetCategories.curlCategory),
+    },
+    athlete_2: {
+      benchGoalKg: resolveGoalKg('athlete_2', 'benchCategory', athleteProgress.value.athlete_2.targetCategories.benchCategory),
+      curlGoalKg: resolveGoalKg('athlete_2', 'curlCategory', athleteProgress.value.athlete_2.targetCategories.curlCategory),
+    },
+  }));
+
   const currentProgram = computed(() =>
-    getPreparationWorkout(currentIndex.value + 1, getNextLegExerciseId(), liveMaximums.value, macrocycle.value),
+    getPreparationWorkout(
+      currentIndex.value + 1,
+      getNextLegExerciseId(),
+      liveMaximums.value,
+      macrocycle.value,
+      liveGoalWeights.value,
+    ),
   );
   const nextProgram = computed(() => {
     const isLastInCycle = currentIndex.value >= PREPARATION_PROGRAM.length - 1;
     const nextSeq = isLastInCycle ? 1 : currentIndex.value + 2;
     const nextCycle = isLastInCycle ? macrocycle.value + 1 : macrocycle.value;
-    return getPreparationWorkout(nextSeq, getNextLegExerciseId(), liveMaximums.value, nextCycle);
+    return getPreparationWorkout(
+      nextSeq,
+      getNextLegExerciseId(),
+      liveMaximums.value,
+      nextCycle,
+      liveGoalWeights.value,
+    );
   });
 
   const goalStatus = computed<AthleteGoalStatus>(() => {
@@ -702,6 +725,7 @@ export function usePreparationProgram() {
     selectedAthlete,
     macrocycle,
     goalStatus,
+    liveGoalWeights,
     currentIndex,
     currentProgram,
     nextProgram,

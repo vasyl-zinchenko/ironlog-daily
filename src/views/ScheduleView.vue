@@ -10,14 +10,41 @@ export function projectTmForWeek(
   targetWeek: number,
   benchStepPerWeek = 2.5,
   curlStepPerWeek = 1.5,
+  goalTargets?: { benchGoalKg?: number | null; curlGoalKg?: number | null },
 ): AthleteTrainingMaximums {
   if (targetWeek <= currentWeek) return currentTm;
   const workingWeeksBetween = WORKING_WEEKS.filter(
     (w) => w >= currentWeek && w < targetWeek,
   ).length;
+  const totalRemainingWorkingWeeks = WORKING_WEEKS.filter(
+    (w) => w >= currentWeek,
+  ).length;
+
+  let benchPressKg = currentTm.benchPressKg + workingWeeksBetween * benchStepPerWeek;
+  const benchGoal = goalTargets?.benchGoalKg;
+  if (benchGoal && benchGoal > currentTm.benchPressKg) {
+    if (targetWeek >= 20 || totalRemainingWorkingWeeks === 0) {
+      benchPressKg = benchGoal;
+    } else {
+      const ratio = workingWeeksBetween / totalRemainingWorkingWeeks;
+      benchPressKg = currentTm.benchPressKg + (benchGoal - currentTm.benchPressKg) * ratio;
+    }
+  }
+
+  let strictCurlKg = currentTm.strictCurlKg + workingWeeksBetween * curlStepPerWeek;
+  const curlGoal = goalTargets?.curlGoalKg;
+  if (curlGoal && curlGoal > currentTm.strictCurlKg) {
+    if (targetWeek >= 20 || totalRemainingWorkingWeeks === 0) {
+      strictCurlKg = curlGoal;
+    } else {
+      const ratio = workingWeeksBetween / totalRemainingWorkingWeeks;
+      strictCurlKg = currentTm.strictCurlKg + (curlGoal - currentTm.strictCurlKg) * ratio;
+    }
+  }
+
   return {
-    benchPressKg: Math.round((currentTm.benchPressKg + workingWeeksBetween * benchStepPerWeek) * 10) / 10,
-    strictCurlKg: Math.round((currentTm.strictCurlKg + workingWeeksBetween * curlStepPerWeek) * 10) / 10,
+    benchPressKg: Math.round(benchPressKg * 10) / 10,
+    strictCurlKg: Math.round(strictCurlKg * 10) / 10,
   };
 }
 
@@ -80,8 +107,8 @@ export function buildScheduleExercises(
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted } from 'vue';
-import { Flag, MapPin, CheckCircle2 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { ArrowUp, Flag, MapPin, CheckCircle2 } from 'lucide-vue-next';
 
 const props = defineProps<{
   athleteLabel: string;
@@ -108,14 +135,30 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.round(((props.currentSequenceNumber - 1) / (props.totalSessions - 1)) * 100));
 });
 
+const showScrollTop = ref(false);
+
+function handleScroll() {
+  showScrollTop.value = window.scrollY > 280;
+}
+
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function scrollToCurrent() {
   const el = document.getElementById(`schedule-day-${props.currentSequenceNumber}`);
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 onMounted(async () => {
+  window.addEventListener('scroll', handleScroll, { passive: true });
+  handleScroll();
   await nextTick();
   scrollToCurrent();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', handleScroll);
 });
 </script>
 
@@ -233,6 +276,19 @@ onMounted(async () => {
         </ul>
       </article>
     </section>
+
+    <transition name="fade">
+      <button
+        v-if="showScrollTop"
+        type="button"
+        class="scroll-top-fab"
+        aria-label="Повернутися на початок списку"
+        @click="scrollToTop"
+      >
+        <ArrowUp :size="16" />
+        <span>На початок</span>
+      </button>
+    </transition>
   </main>
 </template>
 
@@ -585,5 +641,33 @@ onMounted(async () => {
   font-weight: 800;
   color: var(--accent-text);
   text-align: right;
+}
+
+.scroll-top-fab {
+  position: fixed;
+  right: max(16px, calc((100vw - 580px) / 2 + 16px));
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--button-active-border);
+  background: var(--button-active-surface);
+  color: var(--button-active-text);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  transition: transform 0.16s ease, opacity 0.2s ease;
+}
+
+.scroll-top-fab:hover {
+  transform: translateY(-2px);
+}
+
+.scroll-top-fab:active {
+  transform: translateY(0);
 }
 </style>

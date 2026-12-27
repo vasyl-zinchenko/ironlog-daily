@@ -17,6 +17,13 @@ export interface AthleteTrainingMaximums {
 
 export type ProgramMaximumsByAthlete = Record<AthleteId, AthleteTrainingMaximums>;
 
+export interface AthleteGoalWeights {
+  benchGoalKg?: number | null;
+  curlGoalKg?: number | null;
+}
+
+export type ProgramGoalsByAthlete = Partial<Record<AthleteId, AthleteGoalWeights>>;
+
 interface PercentSegment {
   sets: number;
   reps: string;
@@ -267,6 +274,7 @@ function createWorkout(
   legExerciseId: LegExerciseId,
   maximums: ProgramMaximumsByAthlete = DEFAULT_TRAINING_MAXIMUMS,
   macrocycle = 1,
+  goalWeights?: ProgramGoalsByAthlete,
 ): TrainingWorkout {
   const exercisePrescriptions: Record<string, ExercisePrescription> = {};
   const exercises: Exercise[] = [];
@@ -367,10 +375,22 @@ function createWorkout(
   }
 
   if (workoutType === 'competition') {
-    const benchA1 = roundToIncrement(maximums.athlete_1.benchPressKg * 1.015, 2.5);
-    const benchA2 = roundToIncrement(maximums.athlete_2.benchPressKg * 1.015, 2.5);
-    const curlA1 = roundToIncrement(maximums.athlete_1.strictCurlKg * 1.045, 0.5);
-    const curlA2 = roundToIncrement(maximums.athlete_2.strictCurlKg * 1.045, 0.5);
+    const a1BenchGoal = goalWeights?.athlete_1?.benchGoalKg;
+    const a2BenchGoal = goalWeights?.athlete_2?.benchGoalKg;
+    const a1CurlGoal = goalWeights?.athlete_1?.curlGoalKg;
+    const a2CurlGoal = goalWeights?.athlete_2?.curlGoalKg;
+    const benchA1 = a1BenchGoal && a1BenchGoal > 0
+      ? Math.max(roundToIncrement(maximums.athlete_1.benchPressKg, 2.5), a1BenchGoal)
+      : roundToIncrement(maximums.athlete_1.benchPressKg * 1.015, 2.5);
+    const benchA2 = a2BenchGoal && a2BenchGoal > 0
+      ? Math.max(roundToIncrement(maximums.athlete_2.benchPressKg, 2.5), a2BenchGoal)
+      : roundToIncrement(maximums.athlete_2.benchPressKg * 1.015, 2.5);
+    const curlA1 = a1CurlGoal && a1CurlGoal > 0
+      ? Math.max(roundToIncrement(maximums.athlete_1.strictCurlKg, 0.5), a1CurlGoal)
+      : roundToIncrement(maximums.athlete_1.strictCurlKg * 1.045, 0.5);
+    const curlA2 = a2CurlGoal && a2CurlGoal > 0
+      ? Math.max(roundToIncrement(maximums.athlete_2.strictCurlKg, 0.5), a2CurlGoal)
+      : roundToIncrement(maximums.athlete_2.strictCurlKg * 1.045, 0.5);
     addExercise(
       'bench_press_paused',
       '1×1 проходка',
@@ -621,6 +641,7 @@ export function getPreparationWorkout(
   legExerciseId?: LegExerciseId,
   maximums?: ProgramMaximumsByAthlete,
   macrocycle = 1,
+  goalWeights?: ProgramGoalsByAthlete,
 ): TrainingWorkout {
   const normalizedSeq = ((sequenceNumber - 1) % TOTAL_PROGRAM_SESSIONS + TOTAL_PROGRAM_SESSIONS) % TOTAL_PROGRAM_SESSIONS + 1;
   const baseWorkout = PREPARATION_PROGRAM[normalizedSeq - 1];
@@ -632,7 +653,7 @@ export function getPreparationWorkout(
       ? legExerciseId
       : (baseWorkout.exercises.find((e) => e.id === 'leg_press' || e.id === 'split_squat')?.id as LegExerciseId | undefined) ?? 'leg_press';
 
-  if (!maximums && macrocycle === 1) {
+  if (!maximums && !goalWeights && macrocycle === 1) {
     if (!legExerciseId || (baseWorkout.workoutType !== '2' && baseWorkout.workoutType !== '5')) {
       return baseWorkout;
     }
@@ -645,5 +666,6 @@ export function getPreparationWorkout(
     effectiveLegId,
     maximums ?? DEFAULT_TRAINING_MAXIMUMS,
     Math.max(1, Math.trunc(macrocycle)),
+    goalWeights,
   );
 }
