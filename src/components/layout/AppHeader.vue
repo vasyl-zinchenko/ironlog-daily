@@ -14,7 +14,6 @@ import {
 import { useTheme } from '../../composables/useTheme';
 import { useAuth } from '../../composables/useAuth';
 import { cloudSyncStatus } from '../../services/cloudSync';
-import { isSupabaseConfigured } from '../../services/supabaseClient';
 
 defineProps<{
   todayDateInfo: {
@@ -29,15 +28,6 @@ const isOnline = ref<boolean>(
 );
 const { isDark, toggleTheme } = useTheme();
 const { currentAccount, logout } = useAuth();
-
-const statusLabel = computed(() => {
-  if (!isOnline.value) return 'ОФЛАЙН';
-  if (!isSupabaseConfigured) return 'В МЕРЕЖІ';
-  if (cloudSyncStatus.value === 'syncing') return 'СИНХР...';
-  if (cloudSyncStatus.value === 'synced') return '';
-  if (cloudSyncStatus.value === 'error') return 'ЛОКАЛЬНО';
-  return 'В МЕРЕЖІ';
-});
 
 const statusTitle = computed(() => {
   if (!isOnline.value)
@@ -102,27 +92,28 @@ onUnmounted(() => {
           <LogOut :size="15" />
         </button>
 
-        <!-- Online / Offline / Cloud Sync Pill -->
+        <!-- Cloud Sync Icon Circle (admin only) -->
         <div
+          v-if="currentAccount === 'admin'"
           class="network-status-pill"
           :class="{ offline: !isOnline || cloudSyncStatus === 'error' }"
           :title="statusTitle"
+          :aria-label="statusTitle"
         >
-          <span class="status-dot"></span>
           <RefreshCw
             v-if="isOnline && cloudSyncStatus === 'syncing'"
-            :size="11"
+            :size="15"
+            class="spin-icon"
           />
           <Cloud
             v-else-if="isOnline && cloudSyncStatus === 'synced'"
-            :size="11"
+            :size="15"
           />
           <CloudOff
             v-else-if="isOnline && cloudSyncStatus === 'error'"
-            :size="11"
+            :size="15"
           />
-          <component :is="isOnline ? Wifi : WifiOff" v-else :size="11" />
-          <span>{{ statusLabel }}</span>
+          <component :is="isOnline ? Wifi : WifiOff" v-else :size="15" />
         </div>
       </div>
     </div>
@@ -245,17 +236,16 @@ onUnmounted(() => {
 }
 
 .network-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
   background: #e0f2fe;
   border: 1px solid #bae6fd;
   color: #0369a1;
-  border-radius: 999px;
-  padding: 4px 8px;
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  border-radius: 50%;
+  padding: 0;
+  flex-shrink: 0;
 }
 
 .network-status-pill.offline {
@@ -264,15 +254,17 @@ onUnmounted(() => {
   color: #dc2626;
 }
 
-.status-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #0284c7;
+.spin-icon {
+  animation: spin 1.2s linear infinite;
 }
 
-.network-status-pill.offline .status-dot {
-  background: #dc2626;
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .date-strip {
