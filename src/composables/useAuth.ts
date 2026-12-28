@@ -4,10 +4,10 @@ export type AuthAccount = 'admin' | 'koval' | 'yulia';
 
 const AUTH_STORAGE_KEY = 'ironlog_auth_account_v1';
 
-const ACCOUNTS: Record<AuthAccount, string> = {
-  admin: 'a123456',
-  koval: 'koval',
-  yulia: 'yulia',
+const LOGIN_CREDENTIALS: Record<string, { account: AuthAccount; password: string }> = {
+  admin: { account: 'admin', password: 'a123456' },
+  koval: { account: 'koval', password: 'koval' },
+  yuliia: { account: 'yulia', password: 'yuliia' },
 };
 
 function readStoredAccount(): AuthAccount | null {
@@ -28,18 +28,15 @@ export function useAuth() {
   function login(username: string, password: string): { ok: boolean; error?: string } {
     const normalizedLogin = username.trim().toLowerCase();
     const trimmedPass = password.trim();
+    const match = LOGIN_CREDENTIALS[normalizedLogin];
 
-    if (normalizedLogin !== 'admin' && normalizedLogin !== 'koval' && normalizedLogin !== 'yulia') {
+    if (!match || match.password !== trimmedPass) {
       return { ok: false, error: 'Невірний логін або пароль.' };
     }
 
-    if (ACCOUNTS[normalizedLogin] !== trimmedPass) {
-      return { ok: false, error: 'Невірний логін або пароль.' };
-    }
-
-    currentAccount.value = normalizedLogin;
+    currentAccount.value = match.account;
     try {
-      localStorage.setItem(AUTH_STORAGE_KEY, normalizedLogin);
+      localStorage.setItem(AUTH_STORAGE_KEY, match.account);
     } catch {
       // ignore storage errors
     }
