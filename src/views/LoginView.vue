@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Dumbbell, Lock, LogIn, User } from 'lucide-vue-next';
+import { Lock, LogIn, User } from 'lucide-vue-next';
 import { useAuth } from '../composables/useAuth';
 
 const { login } = useAuth();
@@ -8,12 +8,19 @@ const { login } = useAuth();
 const username = ref('');
 const password = ref('');
 const errorMessage = ref<string | null>(null);
+const isSubmitting = ref(false);
 
-function handleSubmit() {
+async function handleSubmit() {
+  if (isSubmitting.value) return;
   errorMessage.value = null;
-  const result = login(username.value, password.value);
-  if (!result.ok) {
-    errorMessage.value = result.error ?? 'Помилка входу.';
+  isSubmitting.value = true;
+  try {
+    const result = await login(username.value, password.value);
+    if (!result.ok) {
+      errorMessage.value = result.error ?? 'Помилка входу.';
+    }
+  } finally {
+    isSubmitting.value = false;
   }
 }
 </script>
@@ -23,7 +30,7 @@ function handleSubmit() {
     <section class="login-card" aria-label="Вхід у програму тренувань">
       <div class="login-brand">
         <div class="brand-icon-pod">
-          <Dumbbell :size="22" class="brand-icon" />
+          <img src="/icon-192.png" alt="IronLog" class="brand-logo-img" />
         </div>
         <h1>IRONLOG <span>DAILY</span></h1>
         <p>Персональна програма силової підготовки</p>
@@ -56,9 +63,9 @@ function handleSubmit() {
           {{ errorMessage }}
         </p>
 
-        <button type="submit" class="login-submit-btn">
+        <button type="submit" class="login-submit-btn" :disabled="isSubmitting">
           <LogIn :size="17" />
-          <span>Увійти</span>
+          <span>{{ isSubmitting ? 'Перевірка...' : 'Увійти' }}</span>
         </button>
       </form>
     </section>
@@ -94,8 +101,8 @@ function handleSubmit() {
 }
 
 .brand-icon-pod {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   border-radius: 14px;
   background: var(--accent-surface);
   border: 1px solid var(--border-accent);
@@ -103,10 +110,15 @@ function handleSubmit() {
   align-items: center;
   justify-content: center;
   margin-bottom: 10px;
+  overflow: hidden;
+  padding: 0;
 }
 
-.brand-icon {
-  color: var(--accent);
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .login-brand h1 {
