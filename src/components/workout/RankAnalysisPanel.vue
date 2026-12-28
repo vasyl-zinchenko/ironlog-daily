@@ -2,14 +2,15 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Check, Pencil } from 'lucide-vue-next';
 import {
-  AWPC_RAW_BENCH_NORMS,
-  AWPC_RAW_CURL_NORMS,
   estimateRepsForBarWeight,
   evaluateMultiRepBench,
   evaluateRankByTable,
+  getAwpcTablesByGender,
   RANK_STEPS,
   resolveAwpcWeightClass,
 } from '../../data/awpcNormatives';
+import type { Gender, MultiRepBarWeight } from '../../data/awpcNormatives';
+import { triggerActiveAccountPush } from '../../services/cloudSync';
 
 const props = defineProps<{
   athleteStorageKey: string;
@@ -18,20 +19,34 @@ const props = defineProps<{
   benchSourceLabel: string;
   curlOneRmKg: number;
   curlSourceLabel: string;
+  gender?: Gender;
+  bodyweightOverride?: number;
+}>();
+
+const emit = defineEmits<{
+  (event: 'update-bodyweight', valueKg: number): void;
 }>();
 
 const BODYWEIGHT_STORAGE_KEY = 'ironlog_athlete_bodyweights_v1';
 const MULTIREP_REPS_STORAGE_KEY = 'ironlog_multirep_reps_v1';
-const BAR_WEIGHTS = [55, 75, 100] as const;
-type BarWeight = typeof BAR_WEIGHTS[number];
 
-const bodyweightKg = ref<number>(props.defaultBodyweightKg);
-const customMultiRepReps = ref<Partial<Record<BarWeight, number>>>({});
-const editingBarKg = ref<BarWeight | null>(null);
+const effectiveGender = computed<Gender>(() => props.gender ?? 'male');
+const barWeights = computed<readonly MultiRepBarWeight[]>(() =>
+  effectiveGender.value === 'female' ? ([25, 35, 45] as const) : ([55, 75, 100] as const),
+);
+const awpcTables = computed(() => getAwpcTablesByGender(effectiveGender.value));
+
+const bodyweightKg = ref<number>(props.bodyweightOverride ?? props.defaultBodyweightKg);
+const customMultiRepReps = ref<Partial<Record<MultiRepBarWeight, number>>>({});
+const editingBarKg = ref<MultiRepBarWeight | null>(null);
 const editingRepsDraft = ref<string>('');
 const showFullTables = ref(false);
 
 function loadBodyweight() {
+  if (typeof props.bodyweightOverride === 'number' && Number.isFinite(props.bodyweightOverride)) {
+    bodyweightKg.value = props.bodyweightOverride;
+    return;
+  }
   try {
     const raw = JSON.parse(localStorage.getItem(BODYWEIGHT_STORAGE_KEY) ?? '{}');
     const saved = raw?.[props.athleteStorageKey];
@@ -45,12 +60,13 @@ function loadBodyweight() {
   bodyweightKg.value = props.defaultBodyweightKg;
 }
 
-function saveMultiRepReps(repsMap: Partial<Record<BarWeight, number>>) {
+function saveMultiRepReps(repsMap: Partial<Record<MultiRepBarWeight, number>>) {
   try {
     const raw = JSON.parse(localStorage.getItem(MULTIREP_REPS_STORAGE_KEY) ?? '{}');
     const next = typeof raw === 'object' && raw !== null ? raw : {};
     next[props.athleteStorageKey] = repsMap;
     localStorage.setItem(MULTIREP_REPS_STORAGE_KEY, JSON.stringify(next));
+    triggerActiveAccountPush();
   } catch {
     // ignore
   }
@@ -58,8 +74,8 @@ function saveMultiRepReps(repsMap: Partial<Record<BarWeight, number>>) {
 
 function ratchetCustomRepsUp() {
   let changed = false;
-  const updated: Partial<Record<BarWeight, number>> = { ...customMultiRepReps.value };
-  for (const barKg of BAR_WEIGHTS) {
+  const updated: Partial<Record<MultiRepBarWeight, number>> = { ...customMultiRepReps.value };
+  for (const barKg of barWeights.value) {
     const saved = updated[barKg];
     if (typeof saved === 'number' && Number.isFinite(saved)) {
       const predicted = estimateRepsForBarWeight(props.benchOneRmKg, barKg);
@@ -80,8 +96,8 @@ function loadMultiRepReps() {
     const raw = JSON.parse(localStorage.getItem(MULTIREP_REPS_STORAGE_KEY) ?? '{}');
     const saved = raw?.[props.athleteStorageKey];
     if (typeof saved === 'object' && saved !== null) {
-      const cleaned: Partial<Record<BarWeight, number>> = {};
-      for (const barKg of BAR_WEIGHTS) {
+      const cleaned: Partial<Record<MultiRepBarWeight, number>> = {};
+      for (const barKg of barWeights.value) {
         const val = saved[barKg];
         if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 300) {
           cleaned[barKg] = Math.trunc(val);
@@ -97,7 +113,7 @@ function loadMultiRepReps() {
   customMultiRepReps.value = {};
 }
 
-function startEditReps(barKg: BarWeight, currentReps: number) {
+function startEditReps(barKg: MultiRepBarWeight, currentReps: number) {
   editingBarKg.value = barKg;
   editingRepsDraft.value = String(currentReps);
   nextTick(() => {
@@ -107,10 +123,10 @@ function startEditReps(barKg: BarWeight, currentReps: number) {
   });
 }
 
-function commitEditReps(barKg: BarWeight) {
+function commitEditReps(barKg: MultiRepBarWeight) {
   if (editingBarKg.value !== barKg) return;
   const rawVal = editingRepsDraft.value.trim();
-  const updated: Partial<Record<BarWeight, number>> = { ...customMultiRepReps.value };
+  const updated: Partial<Record<MultiRepBarWeight, number>> = { ...customMultiRepReps.value };
   if (rawVal === '') {
     delete updated[barKg];
   } else {
@@ -134,6 +150,7 @@ function saveBodyweight(val: number) {
     const next = typeof raw === 'object' && raw !== null ? raw : {};
     next[props.athleteStorageKey] = val;
     localStorage.setItem(BODYWEIGHT_STORAGE_KEY, JSON.stringify(next));
+    triggerActiveAccountPush();
   } catch {
     // ignore
   }
@@ -145,8 +162,15 @@ function handleBodyweightInput(event: Event) {
     const rounded = Math.round(val * 10) / 10;
     bodyweightKg.value = rounded;
     saveBodyweight(rounded);
+    emit('update-bodyweight', rounded);
   }
 }
+
+watch(() => props.bodyweightOverride, (val) => {
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 35 && val <= 200) {
+    bodyweightKg.value = val;
+  }
+});
 
 watch(() => props.athleteStorageKey, () => {
   loadBodyweight();
@@ -162,10 +186,10 @@ onMounted(() => {
 });
 
 const benchWeightClass = computed(() =>
-  resolveAwpcWeightClass(bodyweightKg.value, AWPC_RAW_BENCH_NORMS),
+  resolveAwpcWeightClass(bodyweightKg.value, awpcTables.value.benchTable),
 );
 const curlWeightClass = computed(() =>
-  resolveAwpcWeightClass(bodyweightKg.value, AWPC_RAW_CURL_NORMS),
+  resolveAwpcWeightClass(bodyweightKg.value, awpcTables.value.curlTable),
 );
 
 const benchRank = computed(() =>
@@ -176,7 +200,7 @@ const curlRank = computed(() =>
 );
 
 const multiRepItems = computed(() =>
-  evaluateMultiRepBench(props.benchOneRmKg, bodyweightKg.value, customMultiRepReps.value),
+  evaluateMultiRepBench(props.benchOneRmKg, bodyweightKg.value, customMultiRepReps.value, effectiveGender.value),
 );
 
 function formatKg(val: number): string {
@@ -294,10 +318,10 @@ function formatKg(val: number): string {
       </article>
     </div>
 
-    <!-- Багатоповторний жим 55 / 75 / 100 кг -->
+    <!-- Багатоповторний жим -->
     <div class="multirep-block">
       <div class="multirep-head">
-        <h5>Аналіз багатоповторного жиму (ФБЖУ · 55 / 75 / 100 кг)</h5>
+        <h5>Аналіз багатоповторного жиму (ФБЖУ · {{ barWeights.join(' / ') }} кг)</h5>
         <p class="rank-sub">
           Орієнтовний прогноз повторень від вашого жиму {{ formatKg(benchOneRmKg) }} кг (вага {{ formatKg(bodyweightKg) }} кг).
           Можете вписати свої фактичні повторення — якщо прогноз перевищить їх, цифра зросте автоматично.
@@ -400,7 +424,7 @@ function formatKg(val: number): string {
 
       <div v-if="showFullTables" class="tables-container">
         <div class="table-wrap">
-          <h6>Жим лежачи (AWPC RAW, д/к, чоловіки, кг)</h6>
+          <h6>Жим лежачи (AWPC RAW, д/к, {{ effectiveGender === 'female' ? 'жінки' : 'чоловіки' }}, кг)</h6>
           <div class="table-scroll">
             <table>
               <thead>
@@ -411,7 +435,7 @@ function formatKg(val: number): string {
               </thead>
               <tbody>
                 <tr
-                  v-for="row in AWPC_RAW_BENCH_NORMS"
+                  v-for="row in awpcTables.benchTable"
                   :key="`br-${row.id}`"
                   :class="{ 'active-row': row.id === benchWeightClass.id }"
                 >
@@ -426,7 +450,7 @@ function formatKg(val: number): string {
         </div>
 
         <div class="table-wrap">
-          <h6>Суворий підйом на біцепс (AWPC, д/к, чоловіки, кг)</h6>
+          <h6>Суворий підйом на біцепс (AWPC, д/к, {{ effectiveGender === 'female' ? 'жінки' : 'чоловіки' }}, кг)</h6>
           <div class="table-scroll">
             <table>
               <thead>
@@ -437,7 +461,7 @@ function formatKg(val: number): string {
               </thead>
               <tbody>
                 <tr
-                  v-for="row in AWPC_RAW_CURL_NORMS"
+                  v-for="row in awpcTables.curlTable"
                   :key="`cr-${row.id}`"
                   :class="{ 'active-row': row.id === curlWeightClass.id }"
                 >

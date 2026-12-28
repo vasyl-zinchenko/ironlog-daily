@@ -150,13 +150,28 @@ function getPhaseLabel(week: number): string {
   return 'Проходка на ціль 115 кг (AWPC)';
 }
 
+export interface SharedFourDayOptions {
+  benchGoalKg?: number;
+  curlGoalKg?: number | null;
+  legPressWeightKg?: number | null;
+  idPrefix?: string;
+  competitionTitle?: string;
+  cycleNotice?: string;
+  dipsNote?: string;
+}
+
 export function getKovalWorkout(
   sequenceNumber: number,
-  legExerciseId: LegExerciseId = 'leg_press',
+  _legExerciseId: LegExerciseId = 'leg_press',
   tm: AthleteTrainingMaximums = KOVAL_DEFAULT_TM,
   macrocycle = 1,
   extraWeeks = 0,
+  options?: SharedFourDayOptions,
 ): TrainingWorkout {
+  const benchGoal = options?.benchGoalKg ?? KOVAL_BENCH_GOAL_KG;
+  const curlGoal = options?.curlGoalKg ?? null;
+  const legPressWeight = options?.legPressWeightKg ?? null;
+  const idPrefix = options?.idPrefix ?? `koval_v${KOVAL_PROGRAM_VERSION}`;
   const safeExtra = Math.max(0, Math.trunc(extraWeeks));
   const totalPreCompWeeks = 19 + safeExtra;
   const totalSessions = totalPreCompWeeks * 4 + 1;
@@ -189,14 +204,16 @@ export function getKovalWorkout(
   }
 
   if (workoutType === 'competition') {
-    const benchAttempt = Math.max(roundToIncrement(tm.benchPressKg, 2.5), KOVAL_BENCH_GOAL_KG);
-    const curlAttempt = roundToIncrement(tm.strictCurlKg * 1.03, 0.5);
+    const benchAttempt = Math.max(roundToIncrement(tm.benchPressKg, 2.5), benchGoal);
+    const curlAttempt = curlGoal && curlGoal > 0
+      ? Math.max(roundToIncrement(tm.strictCurlKg, 0.5), curlGoal)
+      : roundToIncrement(tm.strictCurlKg * 1.03, 0.5);
     addExercise(
       'bench_press_paused',
       '1×1 проходка',
       [{ reps: '1', athleteLoads: { athlete_1: benchAttempt, athlete_2: benchAttempt } }],
       {
-        note: 'Контрольна проходка до цілі 115 кг (AWPC). Обов’язково зі страхувальником і поступовою розминкою.',
+        note: `Контрольна проходка до цілі ${benchGoal} кг (AWPC). Обов’язково зі страхувальником і поступовою розминкою.`,
         barbellTotalWeight: true,
         isControlTest: true,
       },
@@ -206,19 +223,21 @@ export function getKovalWorkout(
       '1×1 проходка',
       [{ reps: '1', athleteLoads: { athlete_1: curlAttempt, athlete_2: curlAttempt } }],
       {
-        note: 'Суворий підйом штанги біля стіни. Якщо ціль ще не досягнута — автоматично відкриється наступний цикл від нового TM.',
+        note: curlGoal
+          ? `Суворий підйом штанги біля стіни до цілі ${curlGoal} кг (AWPC). Якщо ціль ще не досягнута — відкриється наступний цикл від актуального TM.`
+          : 'Суворий підйом штанги біля стіни. Якщо ціль ще не досягнута — автоматично відкриється наступний цикл від нового TM.',
         barbellTotalWeight: true,
         isControlTest: true,
       },
     );
     return {
-      id: `koval_v${KOVAL_PROGRAM_VERSION}_c${macrocycle}_${String(normalizedSeq).padStart(2, '0')}`,
+      id: `${idPrefix}_c${macrocycle}_${String(normalizedSeq).padStart(2, '0')}`,
       sequenceNumber: normalizedSeq,
       cycleNumber: macrocycle,
       weekNumber: displayWeek,
       workoutType,
-      title: `Проходка: ціль 115 кг AWPC (Цикл ${macrocycle})`,
-      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')} • ТИЖДЕНЬ ${displayWeek}`,
+      title: options?.competitionTitle ?? `Проходка: ціль ${benchGoal} кг AWPC (Цикл ${macrocycle})`,
+      subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')}`,
       emphasis: 'Фіксуйте фактичний 1×1. Після завершення відкриється наступний цикл від актуального TM.',
       approxMinutes: 45,
       muscleGroupsText: 'Жим лежачи • Суворий біцепс',
@@ -289,19 +308,27 @@ export function getKovalWorkout(
       },
     );
   } else if (workoutType === '2') {
-    const legSets = reduced ? 2 : 3;
-    addExercise(legExerciseId, `${legSets}×8–10`, repeatSets(legSets, '8–10'), {
-      note: 'Безпечна робота на ноги без осьового навантаження на хребет (чергується: жим ногами ↔ спліт-присідання).',
+    const legPressSets = reduced ? 2 : 3;
+    const legLoad = legPressWeight && legPressWeight > 0 ? legPressWeight : undefined;
+    addExercise('leg_press', `${legPressSets}×10–12`, repeatSets(legPressSets, '10–12', legLoad), {
+      note: legLoad
+        ? 'Базова вправа на квадрицепси без осьового навантаження на хребет. Коли впевнено закриєте всі підходи по 12 повт. — вага автоматично зросте на +5 кг.'
+        : 'Впишіть робочу вагу платформи в першому тренуванні — програма запам’ятає її та додаватиме прогресію (+5 кг після впевнених 12 повт.).',
     });
-    const hypSets = reduced ? 2 : 3;
-    addExercise('hyperextension', `${hypSets}×10–12`, repeatSets(hypSets, '10–12'), {
-      note: 'Без додаткової ваги, плавно — зміцнює поперек і поставу.',
+    const splitSets = reduced ? 2 : 3;
+    addExercise('split_squat', `${splitSets}×8–10`, repeatSets(splitSets, '8–10'), {
+      note: 'Болгарські спліт-присідання з гантелями або гирею 16 кг (на кожну ногу) — глибока проробка квадрицепсів, сідниць і стабільність колін.',
+    });
+    const hamSets = reduced ? 2 : 3;
+    addExercise('sliding_leg_curls', `${hamSets}×10–12`, repeatSets(hamSets, '10–12'), {
+      note: 'Прицільна робота на задню поверхню стегна для балансу колінного суглоба. За бажанням можна чергувати з румунською тягою з гантелями/гирею 24 кг.',
+    });
+    addExercise('hyperextension', '2×12', repeatSets(2, '12'), {
+      note: 'Без додаткової ваги, плавно — зміцнює поперек і задній ланцюг.',
     });
     const calfSets = reduced ? 2 : 3;
-    addExercise('calf_machine', `${calfSets}×12–15`, repeatSets(calfSets, '12–15'));
-    const absSets = reduced ? 2 : 3;
-    addExercise('situp_bench', `${absSets}×12–15`, repeatSets(absSets, '12–15'), {
-      note: 'Контрольовано, без ривків.',
+    addExercise('calf_machine', `${calfSets}×12–15`, repeatSets(calfSets, '12–15'), {
+      note: 'Повна амплітуда з короткою паузою вгорі.',
     });
   } else if (workoutType === '3') {
     const plan = KOVAL_BENCH_VOLUME[week];
@@ -329,9 +356,15 @@ export function getKovalWorkout(
     );
 
     const triSets = reduced ? 2 : 3;
-    addExercise('french_press', `${triSets}×10–12`, repeatSets(triSets, '10–12'), {
-      note: 'Сильний трицепс — ключ до дотискання на важких вагах. За дискомфорту в ліктях — розгинання з гантеллю 3×12–15.',
-    });
+    if (week % 2 === 1) {
+      addExercise('dips', `${triSets}×8–10`, repeatSets(triSets, '8–10'), {
+        note: options?.dipsNote ?? 'Віджимання на брусах (за потреби з резинкою). Опускайтеся до комфортного кута 90° без провалу в плечах — потужний перенос на жим лежачи.',
+      });
+    } else {
+      addExercise('french_press', `${triSets}×10–12`, repeatSets(triSets, '10–12'), {
+        note: 'Сильний трицепс — ключ до дотискання на важких вагах. Чергується по тижнях із брусами. За дискомфорту в ліктях — розгинання з гантеллю 3×12–15.',
+      });
+    }
 
     const latSets = reduced ? 2 : 3;
     addExercise('lateral_raises', `${latSets}×12–18`, repeatSets(latSets, '12–18'), {
@@ -376,26 +409,26 @@ export function getKovalWorkout(
   const kovalType = workoutType as '1' | '2' | '3' | '4';
   const names: Record<'1' | '2' | '3' | '4', string> = {
     '1': 'Силовий жим, спина і суворий біцепс',
-    '2': 'Ноги, поперек, литки і прес',
+    '2': 'Ноги (акцент), поперек і литки',
     '3': 'Об’ємний жим, трицепс і дельти',
     '4': 'Спина, задня дельта і біцепс',
   };
   const muscles: Record<'1' | '2' | '3' | '4', string> = {
     '1': 'Груди • Верх спини • Біцепс',
-    '2': 'Ноги • Поперек • Прес • Литки',
+    '2': 'Квадрицепси • Задня поверхня стегна • Сідниці • Литки',
     '3': 'Груди • Трицепс • Середня дельта',
     '4': 'Спина • Задня дельта • Біцепс',
   };
   const title = names[kovalType];
 
   return {
-    id: `koval_v${KOVAL_PROGRAM_VERSION}_c${macrocycle}_${String(normalizedSeq).padStart(2, '0')}`,
+    id: `${idPrefix}_c${macrocycle}_${String(normalizedSeq).padStart(2, '0')}`,
     sequenceNumber: normalizedSeq,
     cycleNumber: macrocycle,
     weekNumber: displayWeek,
     workoutType,
     title: reduced ? `${title} — полегшено` : title,
-    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')} • ТИЖДЕНЬ ${displayWeek}`,
+    subtitle: `ЦИКЛ ${macrocycle} • ТРЕНУВАННЯ ${String(normalizedSeq).padStart(2, '0')}`,
     emphasis: getPhaseLabel(week),
     approxMinutes: 45,
     muscleGroupsText: muscles[kovalType],
@@ -404,6 +437,7 @@ export function getKovalWorkout(
     exercisePrescriptions,
     isOptional: false,
     cycleVariationNotice:
-      'Програма з акцентом на жим 115 кг (AWPC) та збереженням здоров’я суглобів (4-денне коло). Оптимально тренуватись через день або 3–4 рази на тиждень.',
+      options?.cycleNotice ??
+      `Програма з акцентом на жим ${benchGoal} кг (AWPC) та збереженням здоров’я суглобів (4-денне коло). Оптимально тренуватись через день або 3–4 рази на тиждень.`,
   };
 }

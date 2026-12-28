@@ -1,18 +1,19 @@
 import { ref } from 'vue';
 
-export type AuthAccount = 'admin' | 'koval';
+export type AuthAccount = 'admin' | 'koval' | 'yulia';
 
 const AUTH_STORAGE_KEY = 'ironlog_auth_account_v1';
 
 const ACCOUNTS: Record<AuthAccount, string> = {
   admin: 'a123456',
   koval: 'koval',
+  yulia: 'yulia',
 };
 
 function readStoredAccount(): AuthAccount | null {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (raw === 'admin' || raw === 'koval') {
+    if (raw === 'admin' || raw === 'koval' || raw === 'yulia') {
       return raw;
     }
   } catch {
@@ -28,7 +29,7 @@ export function useAuth() {
     const normalizedLogin = username.trim().toLowerCase();
     const trimmedPass = password.trim();
 
-    if (normalizedLogin !== 'admin' && normalizedLogin !== 'koval') {
+    if (normalizedLogin !== 'admin' && normalizedLogin !== 'koval' && normalizedLogin !== 'yulia') {
       return { ok: false, error: 'Невірний логін або пароль.' };
     }
 

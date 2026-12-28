@@ -84,6 +84,26 @@
   --hl-curl-ring: rgba(100, 116, 139, 0.5);
   --hl-curl-text: #0f172a;
   --hl-curl-scheme: #334155;
+  --nav-workout-bg: #e0f2fe;
+  --nav-workout-border: #7dd3fc;
+  --nav-workout-text: #0369a1;
+  --nav-workout-active-bg: #0284c7;
+  --nav-workout-active-border: #0369a1;
+  --nav-schedule-bg: #fef3c7;
+  --nav-schedule-border: #fcd34d;
+  --nav-schedule-text: #b45309;
+  --nav-schedule-active-bg: #d97706;
+  --nav-schedule-active-border: #b45309;
+  --nav-progress-bg: #dcfce7;
+  --nav-progress-border: #86efac;
+  --nav-progress-text: #15803d;
+  --nav-progress-active-bg: #16a34a;
+  --nav-progress-active-border: #15803d;
+  --nav-profile-bg: #f3e8ff;
+  --nav-profile-border: #d8b4fe;
+  --nav-profile-text: #7e22ce;
+  --nav-profile-active-bg: #9333ea;
+  --nav-profile-active-border: #7e22ce;
 
   /* Тіні */
   --shadow-sm: 0 2px 8px rgba(2, 132, 199, 0.05);
@@ -131,6 +151,18 @@ body {
   display: flex;
   flex-direction: column;
   box-shadow: 0 0 40px rgba(2, 132, 199, 0.08);
+}
+
+.goals-strip {
+  align-items: center;
+}
+
+.goals-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-text);
+  text-transform: uppercase;
 }
 
 button {
@@ -219,6 +251,26 @@ button {
   --hl-curl-ring: rgba(203, 213, 225, 0.5);
   --hl-curl-text: #f8fafc;
   --hl-curl-scheme: #e2e8f0;
+  --nav-workout-bg: #143247;
+  --nav-workout-border: #2c658a;
+  --nav-workout-text: #7dd3fc;
+  --nav-workout-active-bg: #0284c7;
+  --nav-workout-active-border: #38bdf8;
+  --nav-schedule-bg: #362812;
+  --nav-schedule-border: #7a581c;
+  --nav-schedule-text: #fcd34d;
+  --nav-schedule-active-bg: #b45309;
+  --nav-schedule-active-border: #f59e0b;
+  --nav-progress-bg: #133124;
+  --nav-progress-border: #27694b;
+  --nav-progress-text: #86efac;
+  --nav-progress-active-bg: #15803d;
+  --nav-progress-active-border: #22c55e;
+  --nav-profile-bg: #2c1d3d;
+  --nav-profile-border: #603c85;
+  --nav-profile-text: #d8b4fe;
+  --nav-profile-active-bg: #7e22ce;
+  --nav-profile-active-border: #a855f7;
   --success: #62c58e;
   --muscle-neutral-fill: #27343e;
   --muscle-neutral-stroke: #536977;

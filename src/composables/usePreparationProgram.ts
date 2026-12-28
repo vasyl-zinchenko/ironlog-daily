@@ -7,6 +7,7 @@ import {
 import { computeExtraWeeksForGoal } from '../data/dynamicCycle';
 import type { LegExerciseId, ProgramGoalsByAthlete, ProgramMaximumsByAthlete } from '../data/preparationProgram';
 import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
+import { createAccountSyncController } from '../services/cloudSync';
 import type {
   AthleteId,
   ExerciseAdaptiveLog,
@@ -15,7 +16,7 @@ import type {
 } from '../types/workout';
 
 const STORAGE_KEY = 'ironlog_20_week_sequential_program_v1';
-const INITIAL_CURRENT_INDEX = 0;
+const INITIAL_CURRENT_INDEX = 6;
 const LEGACY_DAY_FIVE_SESSION_ID = 'training_05';
 
 export type WorkoutHistoryStatus = 'started' | 'completed' | 'skipped';
@@ -235,6 +236,7 @@ export function usePreparationProgram() {
   let notificationTimer: ReturnType<typeof setTimeout> | null = null;
   let transitionTimer: ReturnType<typeof setTimeout> | null = null;
   let isLoading = false;
+  let isApplyingRemote = false;
 
   const currentIndex = computed({
     get: () => athleteProgress.value[selectedAthlete.value].currentIndex,
@@ -251,7 +253,7 @@ export function usePreparationProgram() {
       .filter((entry) => entry.status === 'completed' && entry.legExerciseId && entry.completedAt)
       .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
     const lastLegExerciseId = completedLegSessions.at(-1)?.legExerciseId;
-    return lastLegExerciseId === 'leg_press' ? 'split_squat' : 'leg_press';
+    return lastLegExerciseId === 'split_squat' ? 'leg_press' : 'split_squat';
   }
 
 
@@ -515,24 +517,57 @@ export function usePreparationProgram() {
     } finally {
       isLoading = false;
       if (shouldSave) {
-        saveState();
+        saveState(false);
       }
     }
   }
 
-  function saveState() {
-    if (isLoading) {
+  function buildStoredState(): StoredProgramState {
+    return {
+      programVersion: PREPARATION_PROGRAM_VERSION,
+      selectedAthlete: selectedAthlete.value,
+      macrocycle: macrocycle.value,
+      introVolumeOverridePending: introVolumeOverridePending.value,
+      athletes: athleteProgress.value,
+    };
+  }
+
+  function applyRemoteState(remote: StoredProgramState) {
+    if (!isRecord(remote) || !isRecord(remote.athletes)) return;
+    isApplyingRemote = true;
+    try {
+      if (isAthleteId(remote.selectedAthlete)) {
+        selectedAthlete.value = remote.selectedAthlete;
+      }
+      if (typeof remote.macrocycle === 'number' && Number.isFinite(remote.macrocycle) && remote.macrocycle >= 1) {
+        macrocycle.value = Math.trunc(remote.macrocycle);
+      }
+      athleteProgress.value = {
+        athlete_1: normalizeAthleteProgress(remote.athletes.athlete_1, 'athlete_1'),
+        athlete_2: normalizeAthleteProgress(remote.athletes.athlete_2, 'athlete_2'),
+      };
+      introVolumeOverridePending.value = remote.introVolumeOverridePending === true;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildStoredState()));
+    } finally {
+      isApplyingRemote = false;
+    }
+  }
+
+  const cloudSync = createAccountSyncController<StoredProgramState>('admin', {
+    auxKeys: ['admin_athlete_1', 'admin_athlete_2'],
+    getLocalProgramState: buildStoredState,
+    applyRemoteProgramState: applyRemoteState,
+  });
+
+  function saveState(syncToCloud = true) {
+    if (isLoading || isApplyingRemote) {
       return;
     }
     try {
-      const state: StoredProgramState = {
-        programVersion: PREPARATION_PROGRAM_VERSION,
-        selectedAthlete: selectedAthlete.value,
-        macrocycle: macrocycle.value,
-        introVolumeOverridePending: introVolumeOverridePending.value,
-        athletes: athleteProgress.value,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildStoredState()));
+      if (syncToCloud) {
+        cloudSync.schedulePush();
+      }
     } catch (error) {
       console.warn('Не вдалося зберегти стан послідовної програми.', error);
     }
@@ -725,10 +760,14 @@ export function usePreparationProgram() {
     showNotification(`Повернулися до тренування ${String(currentProgram.value.sequenceNumber).padStart(2, '0')} (Цикл ${macrocycle.value}).`);
   }
 
-  watch([selectedAthlete, macrocycle, athleteProgress, introVolumeOverridePending], saveState, { deep: true, flush: 'sync' });
+  watch([selectedAthlete, macrocycle, athleteProgress, introVolumeOverridePending], () => saveState(true), { deep: true, flush: 'sync' });
 
-  onMounted(loadState);
+  onMounted(() => {
+    loadState();
+    cloudSync.attach();
+  });
   onUnmounted(() => {
+    cloudSync.detach();
     if (notificationTimer) {
       clearTimeout(notificationTimer);
     }
