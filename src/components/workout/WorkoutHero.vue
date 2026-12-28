@@ -15,8 +15,6 @@ defineProps<{
     <div class="hero-top-strip">
       <div class="editorial-meta">
         <span class="plate-spec">ПІДГОТОВКА ДО ЗМАГАНЬ</span>
-        <span class="plate-dot">•</span>
-        <span class="plate-cycle">20-ТИЖНЕВА ПРОГРАМА</span>
       </div>
 
       <!-- Prominent Program Number Badge (e.g. 04 / 12) -->
@@ -59,11 +57,6 @@ defineProps<{
       <span class="muscle-label">ЗОНИ НАВАНТАЖЕННЯ:</span>
       <span class="muscle-tags">{{ program.muscleGroupsText }}</span>
     </div>
-
-    <!-- Cycle Variation Notice (if present) -->
-    <p v-if="program.cycleVariationNotice" class="variation-tip">
-      <span class="tip-badge">ПОРАДА ЦИКЛУ:</span> {{ program.cycleVariationNotice }}
-    </p>
   </section>
 </template>
 

@@ -207,7 +207,7 @@ export function calculateTmAdjustment(input: {
   const isCurl = exerciseId.includes('curl');
   const step = isCurl ? 0.5 : 2.5;
   const weeklyBump = isCurl ? 1.5 : 2.5;
-  const minTm = isCurl ? 15 : 40;
+  const minTm = isCurl ? 8 : 20;
   const maxDrop = Math.max(step, roundToStep(currentTmKg * 0.1, step));
 
   const plannedWeights = plannedSets

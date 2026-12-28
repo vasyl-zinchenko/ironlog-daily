@@ -19,6 +19,7 @@ import {
   getSessionVolumeAnalytics,
 } from '../../composables/progressAnalytics';
 import RankAnalysisPanel from './RankAnalysisPanel.vue';
+import type { Gender } from '../../data/awpcNormatives';
 
 Chart.register(LineController, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
@@ -35,13 +36,17 @@ const props = defineProps<{
   hideCategoryControls?: boolean;
   defaultBodyweightKg?: number;
   bodyweightStorageKeyOverride?: string;
+  gender?: Gender;
+  bodyweightOverride?: number;
 }>();
 
 const emit = defineEmits<{
   (event: 'update-category', field: 'benchCategory' | 'curlCategory', category: string | null): void;
   (event: 'update-tm', field: 'benchPressKg' | 'strictCurlKg', valueKg: number): void;
+  (event: 'update-bodyweight', valueKg: number): void;
 }>();
 
+const showGlossary = ref(false);
 const benchE1rmCanvas = ref<HTMLCanvasElement | null>(null);
 const curlE1rmCanvas = ref<HTMLCanvasElement | null>(null);
 const benchVolumeCanvas = ref<HTMLCanvasElement | null>(null);
@@ -299,12 +304,50 @@ onUnmounted(() => {
       Розрахунковий максимум (e1RM) — лише індикатор тренду, не фактичний протестований 1ПМ і не зарахування нормативу КМС.
       Норматив УФНП не є державним спортивним розрядом КМС України.
     </p>
+
+    <div class="glossary-box">
+      <button
+        type="button"
+        class="glossary-toggle"
+        :aria-expanded="showGlossary"
+        @click="showGlossary = !showGlossary"
+      >
+        <span>Що означають TM, e1RM, ІА та тоннаж?</span>
+        <span class="glossary-arrow">{{ showGlossary ? '▲' : '▼' }}</span>
+      </button>
+      <dl v-if="showGlossary" class="glossary-list">
+        <div>
+          <dt>TM (Тренувальний максимум)</dt>
+          <dd>Базова вага, від якої програма рахує всі робочі підходи. Автоматично зростає після 2 успішних сесій поспіль і підлаштовується, якщо план не виконано.</dd>
+        </div>
+        <div>
+          <dt>e1RM (Розрахунковий 1ПМ)</dt>
+          <dd>Прогноз твого максимуму на 1 повторення, розрахований за фактичними робочими підходами (наприклад, 100 кг × 6 ≈ 120 кг e1RM).</dd>
+        </div>
+        <div>
+          <dt>Індекс прогресу</dt>
+          <dd>Порівняння поточного e1RM зі стартовим рівнем: 100 — стартова база, 108 — приріст сили на +8%.</dd>
+        </div>
+        <div>
+          <dt>Тоннаж</dt>
+          <dd>Сумарно піднята вага за тренування у вправі (сума «вага × повторення» за всі робочі підходи).</dd>
+        </div>
+        <div>
+          <dt>ІА (Індекс Атлетизму)</dt>
+          <dd>Офіційний показник у багатоповторному жимі ФБЖУ: (вага штанги × повторення) / власна вага. Показує, у скільки разів більше за свою вагу ти витиснув за підхід.</dd>
+        </div>
+        <div>
+          <dt>AWPC RAW (д/к)</dt>
+          <dd>Розрядна сітка безекіпірувального жиму та суворого підйому на біцепс у дивізіоні з допінг-контролем (від 3 розряду до МС).</dd>
+        </div>
+      </dl>
+    </div>
     <div v-if="trainingMaximums" class="tm-controls" aria-label="Тренувальний максимум (TM)">
       <label>
         <span>TM жиму з паузою, кг</span>
         <input
           type="number"
-          min="40"
+          min="20"
           max="250"
           step="2.5"
           :value="trainingMaximums.benchPressKg"
@@ -315,7 +358,7 @@ onUnmounted(() => {
         <span>TM суворого біцепса, кг</span>
         <input
           type="number"
-          min="15"
+          min="10"
           max="120"
           step="0.5"
           :value="trainingMaximums.strictCurlKg"
@@ -388,6 +431,9 @@ onUnmounted(() => {
       :bench-source-label="effectiveBenchMetric.label"
       :curl-one-rm-kg="effectiveCurlMetric.valueKg"
       :curl-source-label="effectiveCurlMetric.label"
+      :gender="gender"
+      :bodyweight-override="bodyweightOverride"
+      @update-bodyweight="(val) => emit('update-bodyweight', val)"
     />
 
     <div class="chart-grid">
@@ -418,7 +464,14 @@ onUnmounted(() => {
 <style scoped>
 .progress-panel { margin-top: 24px; padding: 14px; background: var(--app-surface); border: 1px solid var(--border-accent); border-radius: 16px; }
 .progress-panel h3 { margin: 0 0 4px; }
-.disclaimer { margin: 0 0 12px; color: var(--text-muted); font-size: 0.72rem; }
+.disclaimer { margin: 0 0 10px; color: var(--text-muted); font-size: 0.72rem; }
+.glossary-box { margin-bottom: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--card-bg); overflow: hidden; }
+.glossary-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border: 0; background: transparent; color: var(--accent-text); font: inherit; font-size: 0.74rem; font-weight: 800; cursor: pointer; text-align: left; }
+.glossary-toggle:hover { background: var(--accent-surface); }
+.glossary-arrow { font-size: 0.65rem; opacity: 0.85; }
+.glossary-list { margin: 0; padding: 8px 11px 11px; border-top: 1px solid var(--border-subtle); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.glossary-list dt { font-size: 0.72rem; font-weight: 800; color: var(--text-strong); }
+.glossary-list dd { margin: 2px 0 0; font-size: 0.7rem; line-height: 1.38; color: var(--text-muted); }
 .tm-controls,
 .category-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .tm-controls label,
@@ -436,5 +489,5 @@ onUnmounted(() => {
 .chart-grid h4 { margin: 0 0 8px; font-size: 0.76rem; }
 .chart-box { position: relative; height: 220px; }
 .chart-empty { margin: 0; padding: 18px 8px; text-align: center; font-size: 0.76rem; color: var(--text-muted); }
-@media (max-width: 700px) { .summary-grid, .chart-grid, .category-controls, .tm-controls { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .summary-grid, .chart-grid, .category-controls, .tm-controls, .glossary-list { grid-template-columns: 1fr; } }
 </style>

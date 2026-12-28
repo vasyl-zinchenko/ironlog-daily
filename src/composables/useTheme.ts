@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 
 const STORAGE_KEY = 'ironlog_theme';
-const isDark = ref(true);
+const isDark = ref(false);
 let initialized = false;
 
 function applyTheme() {
@@ -19,7 +19,7 @@ function initializeTheme() {
   initialized = true;
 
   try {
-    isDark.value = localStorage.getItem(STORAGE_KEY) !== 'light';
+    isDark.value = localStorage.getItem(STORAGE_KEY) === 'dark';
   } catch (error) {
     console.warn('Не вдалося завантажити налаштування теми.', error);
   }

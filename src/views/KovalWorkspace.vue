@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import AppHeader from '../components/layout/AppHeader.vue';
+import TopNavBar from '../components/layout/TopNavBar.vue';
 import PwaInstallBanner from '../components/common/PwaInstallBanner.vue';
 import WorkoutHero from '../components/workout/WorkoutHero.vue';
 import WorkoutExerciseCard from '../components/workout/WorkoutExerciseCard.vue';
@@ -9,7 +10,10 @@ import FinishDayConfirmationModal from '../components/workout/FinishDayConfirmat
 import ProgressPanel from '../components/workout/ProgressPanel.vue';
 import ScheduleView, { buildScheduleExercises } from './ScheduleView.vue';
 import type { ScheduleDayItem } from './ScheduleView.vue';
-import { projectDynamicTmForWeek, resolveTemplateWeek } from '../data/dynamicCycle';
+import {
+  projectDynamicTmForWeek,
+  resolveTemplateWeek,
+} from '../data/dynamicCycle';
 import { useKovalProgram } from '../composables/useKovalProgram';
 import {
   calculateTmAdjustment,
@@ -35,8 +39,10 @@ const {
   isTransitioning,
   exerciseLogs,
   trainingMaximums,
+  legPressWeightKg,
   goalStatus,
   setTrainingMaximum,
+  updateLegPressProgression,
   getConsecutiveGreensForExercise,
   getConsecutiveSuccesses,
   getConsecutiveFailures,
@@ -82,6 +88,7 @@ const scheduleDays = computed<ScheduleDayItem[]>(() => {
       projectedTm,
       macrocycle.value,
       extraWeeks.value,
+      { legPressWeightKg: legPressWeightKg.value },
     );
     return {
       sequenceNumber: seq,
@@ -160,6 +167,38 @@ function handleConfirmFinishDay() {
   let hasAnyActualSet = false;
 
   for (const exercise of currentProgram.value.exercises) {
+    if (exercise.id === 'leg_press') {
+      const prescription =
+        currentProgram.value.exercisePrescriptions[exercise.id];
+      const plannedSets = (prescription?.sets ?? []).map((s) => ({
+        weightKg: s.athleteLoads?.athlete_1 ?? s.sharedLoadKg,
+        reps: Number(String(s.reps).match(/\d+/)?.[0] ?? 0),
+      }));
+      const resolvedSets: ActualSetInput[] = plannedSets.map(
+        (planned, index) => {
+          const edited = actualSets.value[exercise.id]?.[index];
+          if (edited) return edited;
+          return {
+            weightKg: planned.weightKg ?? 0,
+            reps: planned.reps,
+          };
+        },
+      );
+      const validLegSets = resolvedSets.filter(
+        (s) =>
+          Number.isFinite(s.weightKg) &&
+          s.weightKg > 0 &&
+          Number.isFinite(s.reps) &&
+          s.reps > 0,
+      );
+      if (validLegSets.length > 0) {
+        hasAnyActualSet = true;
+        const legNote = updateLegPressProgression(validLegSets);
+        if (legNote) adjustmentNotes.push(legNote);
+      }
+      continue;
+    }
+
     if (
       exercise.id !== 'bench_press_paused' &&
       exercise.id !== 'strict_barbell_curl'
@@ -305,44 +344,52 @@ function handleGoToPreviousWorkout() {
 </script>
 
 <template>
-  <ScheduleView
-    v-if="activeTab === 'schedule'"
-    athlete-label="Коваль"
-    :macrocycle="macrocycle"
-    :current-sequence-number="currentProgram.sequenceNumber"
-    :total-sessions="totalProgramsCount"
-    :goal-summary-text="`Ціль: жим лежачи ${KOVAL_BENCH_GOAL_KG} кг (AWPC) — тренування #${totalProgramsCount}`"
-    :days="scheduleDays"
-    @back="activeTab = 'workout'"
-  />
-
-  <main v-else-if="activeTab === 'progress'" class="progress-page">
-    <header class="progress-header">
-      <button type="button" @click="activeTab = 'workout'">
-        ← До тренування
-      </button>
-      <h1>Прогрес: Коваль</h1>
-    </header>
-    <ProgressPanel
-      athlete-id="athlete_1"
-      :logs="exerciseLogs"
-      :training-maximums="trainingMaximums"
-      athlete-name-override="Коваль"
-      :bench-goal-override="KOVAL_BENCH_GOAL_KG"
-      :curl-goal-override="null"
-      bench-federation-override="AWPC"
-      baseline-storage-key-override="ironlog_koval_baselines_v1"
-      bodyweight-storage-key-override="koval"
-      :default-bodyweight-kg="68"
-      :hide-category-controls="true"
-      @update-tm="(field, valueKg) => setTrainingMaximum(field, valueKg)"
-    />
-  </main>
-
-  <div v-else class="daily-app-shell">
+  <div class="daily-app-shell">
     <AppHeader :today-date-info="todayDateInfo" />
+    <TopNavBar
+      :active-tab="activeTab"
+      @select="
+        (tab) => {
+          if (tab !== 'profile') activeTab = tab;
+        }
+      "
+    />
 
-    <main class="daily-content-stage">
+    <ScheduleView
+      v-if="activeTab === 'schedule'"
+      athlete-label="Коваль"
+      :macrocycle="macrocycle"
+      :current-sequence-number="currentProgram.sequenceNumber"
+      :total-sessions="totalProgramsCount"
+      :goal-summary-text="`Ціль: жим лежачи ${KOVAL_BENCH_GOAL_KG} кг (AWPC) — тренування #${totalProgramsCount}`"
+      :days="scheduleDays"
+      @back="activeTab = 'workout'"
+    />
+
+    <main v-else-if="activeTab === 'progress'" class="progress-page">
+      <header class="progress-header">
+        <button type="button" @click="activeTab = 'workout'">
+          ← До тренування
+        </button>
+        <h1>Прогрес: Коваль</h1>
+      </header>
+      <ProgressPanel
+        athlete-id="athlete_1"
+        :logs="exerciseLogs"
+        :training-maximums="trainingMaximums"
+        athlete-name-override="Коваль"
+        :bench-goal-override="KOVAL_BENCH_GOAL_KG"
+        :curl-goal-override="null"
+        bench-federation-override="AWPC"
+        baseline-storage-key-override="ironlog_koval_baselines_v1"
+        bodyweight-storage-key-override="koval"
+        :default-bodyweight-kg="68"
+        :hide-category-controls="true"
+        @update-tm="(field, valueKg) => setTrainingMaximum(field, valueKg)"
+      />
+    </main>
+
+    <main v-else class="daily-content-stage">
       <PwaInstallBanner />
 
       <transition name="fade" mode="out-in">
@@ -355,36 +402,10 @@ function handleGoToPreviousWorkout() {
             class="program-controls"
             aria-label="Контекст програми Коваля"
           >
-            <div class="koval-top-row">
-              <p class="sequence-context">
-                Цикл {{ macrocycle }} • Тренування {{ formattedProgramNumber }}
-                <span>Тиждень {{ currentProgram.weekNumber }}</span>
-              </p>
-              <div class="koval-nav-buttons">
-                <button
-                  type="button"
-                  class="progress-link"
-                  @click="activeTab = 'schedule'"
-                >
-                  ПЛАН ДНІВ
-                </button>
-                <button
-                  type="button"
-                  class="progress-link"
-                  @click="activeTab = 'progress'"
-                >
-                  ПРОГРЕС
-                </button>
-              </div>
-            </div>
-            <p class="athlete-load-hint">
-              Програма: <strong>Коваль</strong> · TM жиму
-              {{ trainingMaximums.benchPressKg }} кг · TM біцепса
-              {{ trainingMaximums.strictCurlKg }} кг
-            </p>
             <p class="goals-strip">
+              <strong class="goals-label">ЦІЛЬ:</strong>
               <span :class="{ achieved: goalStatus.benchAchieved }">
-                {{ goalStatus.benchAchieved ? '✓' : '○' }} Ціль жим (AWPC):
+                {{ goalStatus.benchAchieved ? '✓' : '○' }} Жим (AWPC):
                 {{ goalStatus.benchBestActualKg ?? '—' }} /
                 {{ KOVAL_BENCH_GOAL_KG }} кг
               </span>
@@ -414,8 +435,8 @@ function handleGoToPreviousWorkout() {
             </div>
 
             <p class="section-user-hint">
-              Вписуйте фактичну вагу й повторення у жимі з паузою та суворому
-              біцепсі — наступні дні перерахуються автоматично.
+              Вписуйте фактичну вагу й повторення у жимі з паузою, суворому
+              біцепсі та жимі ногами — наступні дні перерахуються автоматично.
             </p>
 
             <div class="exercise-cards-list">
@@ -432,6 +453,7 @@ function handleGoToPreviousWorkout() {
                 :allowed-input-exercise-ids="[
                   'bench_press_paused',
                   'strict_barbell_curl',
+                  'leg_press',
                 ]"
                 :actual-sets="actualSets[exercise.id]"
                 :is-completed="Boolean(completedExercises[exercise.id])"
@@ -568,7 +590,7 @@ function handleGoToPreviousWorkout() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 8px 0 0;
+  margin: 0;
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--text-secondary);

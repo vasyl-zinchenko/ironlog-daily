@@ -8,6 +8,7 @@ import {
 import { computeExtraWeeksForGoal } from '../data/dynamicCycle';
 import type { AthleteTrainingMaximums, LegExerciseId } from '../data/preparationProgram';
 import { formatUkrainianDate, getLocalTodayDateString } from './useLocalDate';
+import { createAccountSyncController } from '../services/cloudSync';
 import type { AthleteGoalStatus, WorkoutHistoryEntry } from './usePreparationProgram';
 import type { ExerciseAdaptiveLog, PreparationSessionType, TrainingWorkout } from '../types/workout';
 
@@ -20,6 +21,7 @@ interface KovalStoredState {
   history: Record<string, WorkoutHistoryEntry>;
   exerciseLogs: ExerciseAdaptiveLog[];
   trainingMaximums: AthleteTrainingMaximums;
+  legPressWeightKg?: number | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,12 +39,14 @@ export function useKovalProgram() {
   const history = ref<Record<string, WorkoutHistoryEntry>>({});
   const exerciseLogs = ref<ExerciseAdaptiveLog[]>([]);
   const trainingMaximums = ref<AthleteTrainingMaximums>({ ...KOVAL_DEFAULT_TM });
+  const legPressWeightKg = ref<number | null>(null);
   const notificationMessage = ref<string | null>(null);
   const isTransitioning = ref<boolean>(false);
 
   let notificationTimer: ReturnType<typeof setTimeout> | null = null;
   let transitionTimer: ReturnType<typeof setTimeout> | null = null;
   let isLoading = false;
+  let isApplyingRemote = false;
 
   function getNextLegExerciseId(): LegExerciseId {
     const completedLegSessions = Object.values(history.value)
@@ -71,6 +75,7 @@ export function useKovalProgram() {
       trainingMaximums.value,
       macrocycle.value,
       extraWeeks.value,
+      { legPressWeightKg: legPressWeightKg.value },
     ),
   );
 
@@ -82,6 +87,7 @@ export function useKovalProgram() {
       trainingMaximums.value,
       isLast ? macrocycle.value + 1 : macrocycle.value,
       extraWeeks.value,
+      { legPressWeightKg: legPressWeightKg.value },
     );
   });
 
@@ -208,28 +214,78 @@ export function useKovalProgram() {
               trainingMaximums.value.strictCurlKg = tm.strictCurlKg;
             }
           }
+          if (typeof parsed.legPressWeightKg === 'number' && Number.isFinite(parsed.legPressWeightKg) && parsed.legPressWeightKg > 0) {
+            legPressWeightKg.value = parsed.legPressWeightKg;
+          }
         }
       }
     } catch (error) {
       console.warn('Не вдалося завантажити прогрес Коваля.', error);
     } finally {
       isLoading = false;
-      saveState();
+      saveState(false);
     }
   }
 
-  function saveState() {
-    if (isLoading) return;
+  function buildStoredState(): KovalStoredState {
+    return {
+      programVersion: KOVAL_PROGRAM_VERSION,
+      macrocycle: macrocycle.value,
+      currentIndex: currentIndex.value,
+      history: history.value,
+      exerciseLogs: exerciseLogs.value,
+      trainingMaximums: trainingMaximums.value,
+      legPressWeightKg: legPressWeightKg.value,
+    };
+  }
+
+  function applyRemoteState(parsed: KovalStoredState) {
+    if (!isRecord(parsed)) return;
+    isApplyingRemote = true;
     try {
-      const state: KovalStoredState = {
-        programVersion: KOVAL_PROGRAM_VERSION,
-        macrocycle: macrocycle.value,
-        currentIndex: currentIndex.value,
-        history: history.value,
-        exerciseLogs: exerciseLogs.value,
-        trainingMaximums: trainingMaximums.value,
-      };
-      localStorage.setItem(KOVAL_STORAGE_KEY, JSON.stringify(state));
+      if (typeof parsed.macrocycle === 'number' && parsed.macrocycle >= 1) {
+        macrocycle.value = Math.trunc(parsed.macrocycle);
+      }
+      if (typeof parsed.currentIndex === 'number' && Number.isFinite(parsed.currentIndex)) {
+        currentIndex.value = Math.max(0, Math.min(200, Math.trunc(parsed.currentIndex)));
+      }
+      if (isRecord(parsed.history)) {
+        history.value = parsed.history as Record<string, WorkoutHistoryEntry>;
+      }
+      if (Array.isArray(parsed.exerciseLogs)) {
+        exerciseLogs.value = parsed.exerciseLogs as ExerciseAdaptiveLog[];
+      }
+      if (isRecord(parsed.trainingMaximums)) {
+        const tm = parsed.trainingMaximums;
+        if (typeof tm.benchPressKg === 'number' && tm.benchPressKg > 0) {
+          trainingMaximums.value.benchPressKg = tm.benchPressKg;
+        }
+        if (typeof tm.strictCurlKg === 'number' && tm.strictCurlKg > 0) {
+          trainingMaximums.value.strictCurlKg = tm.strictCurlKg;
+        }
+      }
+      if (typeof parsed.legPressWeightKg === 'number' && Number.isFinite(parsed.legPressWeightKg) && parsed.legPressWeightKg > 0) {
+        legPressWeightKg.value = parsed.legPressWeightKg;
+      }
+      localStorage.setItem(KOVAL_STORAGE_KEY, JSON.stringify(buildStoredState()));
+    } finally {
+      isApplyingRemote = false;
+    }
+  }
+
+  const cloudSync = createAccountSyncController<KovalStoredState>('koval', {
+    auxKeys: ['koval'],
+    getLocalProgramState: buildStoredState,
+    applyRemoteProgramState: applyRemoteState,
+  });
+
+  function saveState(syncToCloud = true) {
+    if (isLoading || isApplyingRemote) return;
+    try {
+      localStorage.setItem(KOVAL_STORAGE_KEY, JSON.stringify(buildStoredState()));
+      if (syncToCloud) {
+        cloudSync.schedulePush();
+      }
     } catch (error) {
       console.warn('Не вдалося зберегти прогрес Коваля.', error);
     }
@@ -253,6 +309,41 @@ export function useKovalProgram() {
     const max = field === 'benchPressKg' ? 200 : 100;
     const clamped = Math.max(min, Math.min(max, Math.round(valueKg * 2) / 2));
     trainingMaximums.value = { ...trainingMaximums.value, [field]: clamped };
+  }
+
+  function updateLegPressProgression(validSets: { weightKg: number; reps: number }[]): string | null {
+    if (validSets.length === 0) return null;
+    const maxWeight = Math.max(...validSets.map((s) => s.weightKg));
+    const roundedWeight = Math.max(20, Math.min(400, Math.round(maxWeight / 2.5) * 2.5));
+    const avgReps = validSets.reduce((sum, s) => sum + s.reps, 0) / validSets.length;
+    const allHitTopRange = validSets.every((s) => s.reps >= 12 && s.weightKg >= roundedWeight);
+
+    if (legPressWeightKg.value === null) {
+      const nextWeight = allHitTopRange ? Math.min(400, roundedWeight + 5) : roundedWeight;
+      legPressWeightKg.value = nextWeight;
+      return nextWeight > roundedWeight
+        ? `жим ногами: збережено ${roundedWeight} кг → наступного разу ${nextWeight} кг`
+        : `жим ногами: збережено ${nextWeight} кг`;
+    }
+
+    const prevWeight = legPressWeightKg.value;
+    if (allHitTopRange && roundedWeight >= prevWeight) {
+      const nextWeight = Math.min(400, roundedWeight + 5);
+      legPressWeightKg.value = nextWeight;
+      return `жим ногами: ${prevWeight} → ${nextWeight} кг`;
+    }
+    if (roundedWeight > prevWeight && avgReps >= 10) {
+      legPressWeightKg.value = roundedWeight;
+      return `жим ногами: ${prevWeight} → ${roundedWeight} кг`;
+    }
+    if (avgReps < 8) {
+      const nextWeight = Math.max(20, prevWeight - 5);
+      if (nextWeight !== prevWeight) {
+        legPressWeightKg.value = nextWeight;
+        return `жим ногами: ${prevWeight} → ${nextWeight} кг`;
+      }
+    }
+    return null;
   }
 
   function markWorkoutStarted() {
@@ -312,10 +403,14 @@ export function useKovalProgram() {
     showNotification(`Повернулися до тренування ${String(currentProgram.value.sequenceNumber).padStart(2, '0')} (Цикл ${macrocycle.value}).`);
   }
 
-  watch([macrocycle, currentIndex, history, exerciseLogs, trainingMaximums], saveState, { deep: true, flush: 'sync' });
+  watch([macrocycle, currentIndex, history, exerciseLogs, trainingMaximums, legPressWeightKg], () => saveState(true), { deep: true, flush: 'sync' });
 
-  onMounted(loadState);
+  onMounted(() => {
+    loadState();
+    cloudSync.attach();
+  });
   onUnmounted(() => {
+    cloudSync.detach();
     if (notificationTimer) clearTimeout(notificationTimer);
     if (transitionTimer) clearTimeout(transitionTimer);
   });
@@ -334,8 +429,10 @@ export function useKovalProgram() {
     isTransitioning,
     exerciseLogs,
     trainingMaximums,
+    legPressWeightKg,
     goalStatus,
     setTrainingMaximum,
+    updateLegPressProgression,
     getConsecutiveGreensForExercise,
     getConsecutiveSuccesses,
     getConsecutiveFailures,

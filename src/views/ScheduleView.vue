@@ -234,7 +234,6 @@ onUnmounted(() => {
         <div class="day-top">
           <div class="day-num-col">
             <span class="day-num">{{ String(day.sequenceNumber).padStart(2, '0') }}</span>
-            <span class="day-week">Т{{ day.weekNumber }}</span>
           </div>
 
           <div class="day-main">

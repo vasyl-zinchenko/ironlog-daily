@@ -1,8 +1,21 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
-import { Calendar, Dumbbell, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import {
+  Calendar,
+  Cloud,
+  CloudOff,
+  Dumbbell,
+  LogOut,
+  Moon,
+  RefreshCw,
+  Sun,
+  Wifi,
+  WifiOff,
+} from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
 import { useAuth } from '../../composables/useAuth';
+import { cloudSyncStatus } from '../../services/cloudSync';
+import { isSupabaseConfigured } from '../../services/supabaseClient';
 
 defineProps<{
   todayDateInfo: {
@@ -12,9 +25,30 @@ defineProps<{
   };
 }>();
 
-const isOnline = ref<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+const isOnline = ref<boolean>(
+  typeof navigator !== 'undefined' ? navigator.onLine : true,
+);
 const { isDark, toggleTheme } = useTheme();
 const { currentAccount, logout } = useAuth();
+
+const statusLabel = computed(() => {
+  if (!isOnline.value) return 'ОФЛАЙН';
+  if (!isSupabaseConfigured) return 'В МЕРЕЖІ';
+  if (cloudSyncStatus.value === 'syncing') return 'СИНХР...';
+  if (cloudSyncStatus.value === 'synced') return '';
+  if (cloudSyncStatus.value === 'error') return 'ЛОКАЛЬНО';
+  return 'В МЕРЕЖІ';
+});
+
+const statusTitle = computed(() => {
+  if (!isOnline.value)
+    return 'Автономний режим (зберігається локально, синхронізується онлайн)';
+  if (cloudSyncStatus.value === 'synced')
+    return 'Дані синхронізовано з хмарою Supabase';
+  if (cloudSyncStatus.value === 'syncing') return 'Синхронізація з хмарою...';
+  if (cloudSyncStatus.value === 'error') return 'Тимчасово локальне збереження';
+  return 'Підключено до мережі';
+});
 
 function updateOnlineStatus() {
   isOnline.value = navigator.onLine;
@@ -48,7 +82,9 @@ onUnmounted(() => {
         <button
           type="button"
           class="theme-toggle"
-          :aria-label="isDark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'"
+          :aria-label="
+            isDark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'
+          "
           :title="isDark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'"
           @click="toggleTheme"
         >
@@ -67,15 +103,27 @@ onUnmounted(() => {
           <LogOut :size="15" />
         </button>
 
-        <!-- Online / Offline PWA Telemetry Pill -->
+        <!-- Online / Offline / Cloud Sync Pill -->
         <div
           class="network-status-pill"
-          :class="{ offline: !isOnline }"
-          :title="isOnline ? 'Підключено до мережі' : 'Автономний режим (100% офлайн)'"
+          :class="{ offline: !isOnline || cloudSyncStatus === 'error' }"
+          :title="statusTitle"
         >
           <span class="status-dot"></span>
-          <component :is="isOnline ? Wifi : WifiOff" :size="11" />
-          <span>{{ isOnline ? 'В МЕРЕЖІ' : 'ОФЛАЙН' }}</span>
+          <RefreshCw
+            v-if="isOnline && cloudSyncStatus === 'syncing'"
+            :size="11"
+          />
+          <Cloud
+            v-else-if="isOnline && cloudSyncStatus === 'synced'"
+            :size="11"
+          />
+          <CloudOff
+            v-else-if="isOnline && cloudSyncStatus === 'error'"
+            :size="11"
+          />
+          <component :is="isOnline ? Wifi : WifiOff" v-else :size="11" />
+          <span>{{ statusLabel }}</span>
         </div>
       </div>
     </div>
@@ -98,7 +146,7 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid #BAE6FD;
+  border-bottom: 1px solid #bae6fd;
   position: sticky;
   top: 0;
   z-index: 50;
@@ -122,38 +170,38 @@ onUnmounted(() => {
   font-weight: 900;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #0F172A;
+  color: #0f172a;
 }
 
 .brand-icon-pod {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: #E0F2FE;
-  border: 1px solid #BAE6FD;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .brand-dumbbell {
-  color: #0284C7;
+  color: #0284c7;
 }
 
 .brand-name {
   font-size: 1.05rem;
   font-weight: 900;
   letter-spacing: 0.04em;
-  color: #0F172A;
+  color: #0f172a;
 }
 
 .brand-slash {
-  color: #38BDF8;
+  color: #38bdf8;
   font-size: 0.85rem;
 }
 
 .brand-tag {
-  color: #0284C7;
+  color: #0284c7;
   font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -170,22 +218,25 @@ onUnmounted(() => {
   height: 32px;
   display: grid;
   place-items: center;
-  border: 1px solid #BAE6FD;
+  border: 1px solid #bae6fd;
   border-radius: 50%;
-  background: #E0F2FE;
-  color: #0369A1;
+  background: #e0f2fe;
+  color: #0369a1;
   cursor: pointer;
-  transition: background 0.18s ease, transform 0.18s ease, color 0.18s ease;
+  transition:
+    background 0.18s ease,
+    transform 0.18s ease,
+    color 0.18s ease;
 }
 
 .theme-toggle:hover {
-  background: #BAE6FD;
-  color: #0C4A6E;
+  background: #bae6fd;
+  color: #0c4a6e;
   transform: rotate(-8deg);
 }
 
 .theme-toggle:focus-visible {
-  outline: 2px solid #0284C7;
+  outline: 2px solid #0284c7;
   outline-offset: 3px;
 }
 
@@ -193,9 +244,9 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #E0F2FE;
-  border: 1px solid #BAE6FD;
-  color: #0369A1;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
   border-radius: 999px;
   padding: 4px 8px;
   font-size: 0.65rem;
@@ -204,20 +255,20 @@ onUnmounted(() => {
 }
 
 .network-status-pill.offline {
-  background: #FEF2F2;
-  border-color: #FECACA;
-  color: #DC2626;
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
 }
 
 .status-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #0284C7;
+  background: #0284c7;
 }
 
 .network-status-pill.offline .status-dot {
-  background: #DC2626;
+  background: #dc2626;
 }
 
 .date-strip {
@@ -225,7 +276,7 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   font-size: 0.8rem;
-  color: #64748B;
+  color: #64748b;
 }
 
 .date-left {
@@ -235,15 +286,15 @@ onUnmounted(() => {
 }
 
 .date-icon {
-  color: #0284C7;
+  color: #0284c7;
 }
 
 .weekday {
-  color: #64748B;
+  color: #64748b;
 }
 
 .day-month {
-  color: #0F172A;
+  color: #0f172a;
   font-weight: 700;
 }
 
@@ -251,10 +302,10 @@ onUnmounted(() => {
   font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #0369A1;
-  background: #E0F2FE;
+  color: #0369a1;
+  background: #e0f2fe;
   padding: 2px 8px;
   border-radius: 6px;
-  border: 1px solid #BAE6FD;
+  border: 1px solid #bae6fd;
 }
 </style>

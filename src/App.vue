@@ -1,25 +1,37 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AppHeader from './components/layout/AppHeader.vue';
+import TopNavBar from './components/layout/TopNavBar.vue';
 import PwaInstallBanner from './components/common/PwaInstallBanner.vue';
 import WorkoutHero from './components/workout/WorkoutHero.vue';
 import WorkoutExerciseCard from './components/workout/WorkoutExerciseCard.vue';
 import ProgressView from './views/ProgressView.vue';
 import ScheduleView, { buildScheduleExercises } from './views/ScheduleView.vue';
 import type { ScheduleDayItem } from './views/ScheduleView.vue';
-import { projectDynamicTmForWeek, resolveTemplateWeek } from './data/dynamicCycle';
+import {
+  projectDynamicTmForWeek,
+  resolveTemplateWeek,
+} from './data/dynamicCycle';
 import LoginView from './views/LoginView.vue';
 import KovalWorkspace from './views/KovalWorkspace.vue';
+import YuliaWorkspace from './views/YuliaWorkspace.vue';
 import FinishDayButton from './components/common/FinishDayButton.vue';
 import FinishDayConfirmationModal from './components/workout/FinishDayConfirmationModal.vue';
 import { useAuth } from './composables/useAuth';
 import { usePreparationProgram } from './composables/usePreparationProgram';
-import { calculateTmAdjustment, evaluateExerciseLoad } from './composables/adaptiveLoading';
+import {
+  calculateTmAdjustment,
+  evaluateExerciseLoad,
+} from './composables/adaptiveLoading';
 import {
   getPreparationSessionType,
   getPreparationWorkout,
 } from './data/preparationProgram';
-import type { ActualSetInput, AthleteId, ExerciseAdaptiveLog } from './types/workout';
+import type {
+  ActualSetInput,
+  AthleteId,
+  ExerciseAdaptiveLog,
+} from './types/workout';
 
 const { currentAccount } = useAuth();
 
@@ -52,19 +64,23 @@ const {
 } = usePreparationProgram();
 
 const isConfirmModalOpen = ref(false);
-const actualSetsByAthlete = ref<Record<AthleteId, Record<string, ActualSetInput[]>>>({
+const actualSetsByAthlete = ref<
+  Record<AthleteId, Record<string, ActualSetInput[]>>
+>({
   athlete_1: {},
   athlete_2: {},
 });
-const completedExercisesByAthlete = ref<Record<AthleteId, Record<string, boolean>>>({
+const completedExercisesByAthlete = ref<
+  Record<AthleteId, Record<string, boolean>>
+>({
   athlete_1: {},
   athlete_2: {},
 });
-const currentActualSets = computed(() =>
-  actualSetsByAthlete.value[selectedAthlete.value],
+const currentActualSets = computed(
+  () => actualSetsByAthlete.value[selectedAthlete.value],
 );
-const currentCompletedExercises = computed(() =>
-  completedExercisesByAthlete.value[selectedAthlete.value],
+const currentCompletedExercises = computed(
+  () => completedExercisesByAthlete.value[selectedAthlete.value],
 );
 const DRAFT_STORAGE_KEY = 'ironlog_actual_sets_draft_v1';
 const currentPage = ref<'workout' | 'progress' | 'schedule'>(
@@ -76,7 +92,8 @@ const currentPage = ref<'workout' | 'progress' | 'schedule'>(
 );
 
 function navigate(path: 'workout' | 'progress' | 'schedule') {
-  const nextPath = path === 'progress' ? '/progress' : path === 'schedule' ? '/schedule' : '/';
+  const nextPath =
+    path === 'progress' ? '/progress' : path === 'schedule' ? '/schedule' : '/';
   window.history.pushState({}, '', nextPath);
   currentPage.value = path;
 }
@@ -107,20 +124,51 @@ const adminScheduleDays = computed<ScheduleDayItem[]>(() => {
   return Array.from({ length: totalSessions }, (_, i) => {
     const seq = i + 1;
     const isGoalDay = seq === totalSessions;
-    const targetDisplayWeek = isGoalDay ? totalPreCompWeeks + 1 : Math.floor((seq - 1) / 5) + 1;
-    const templateWeek = isGoalDay ? 20 : resolveTemplateWeek(targetDisplayWeek, totalPreCompWeeks);
+    const targetDisplayWeek = isGoalDay
+      ? totalPreCompWeeks + 1
+      : Math.floor((seq - 1) / 5) + 1;
+    const templateWeek = isGoalDay
+      ? 20
+      : resolveTemplateWeek(targetDisplayWeek, totalPreCompWeeks);
     const projectedMax = {
-      athlete_1: projectDynamicTmForWeek(baseMax.athlete_1, currWeek, targetDisplayWeek, totalPreCompWeeks, 2.5, 1.5, goals.athlete_1),
-      athlete_2: projectDynamicTmForWeek(baseMax.athlete_2, currWeek, targetDisplayWeek, totalPreCompWeeks, 2.5, 1.5, goals.athlete_2),
+      athlete_1: projectDynamicTmForWeek(
+        baseMax.athlete_1,
+        currWeek,
+        targetDisplayWeek,
+        totalPreCompWeeks,
+        2.5,
+        1.5,
+        goals.athlete_1,
+      ),
+      athlete_2: projectDynamicTmForWeek(
+        baseMax.athlete_2,
+        currWeek,
+        targetDisplayWeek,
+        totalPreCompWeeks,
+        2.5,
+        1.5,
+        goals.athlete_2,
+      ),
     };
-    const w = getPreparationWorkout(seq, undefined, projectedMax, macrocycle.value, goals, extraWeeks.value);
+    const w = getPreparationWorkout(
+      seq,
+      undefined,
+      projectedMax,
+      macrocycle.value,
+      goals,
+      extraWeeks.value,
+    );
     return {
       sequenceNumber: w.sequenceNumber,
       weekNumber: w.weekNumber,
       title: w.title,
       emphasis: w.emphasis,
-      exercises: buildScheduleExercises(w, selectedAthlete.value, { highlightCurl: true }),
-      isDeloadControl: [4, 8, 12, 16].includes(templateWeek) && (w.workoutType === '1' || w.workoutType === '4'),
+      exercises: buildScheduleExercises(w, selectedAthlete.value, {
+        highlightCurl: true,
+      }),
+      isDeloadControl:
+        [4, 8, 12, 16].includes(templateWeek) &&
+        (w.workoutType === '1' || w.workoutType === '4'),
       isPeak: templateWeek === 15 && w.workoutType === '1',
       isGoalDay,
     };
@@ -129,8 +177,12 @@ const adminScheduleDays = computed<ScheduleDayItem[]>(() => {
 
 const adminGoalSummaryText = computed(() => {
   const name = selectedAthlete.value === 'athlete_1' ? 'Василь' : 'Роман';
-  const bench = goalStatus.value.benchGoalKg ? `жим ${goalStatus.value.benchGoalKg} кг` : 'жим —';
-  const curl = goalStatus.value.curlGoalKg ? `біцепс ${goalStatus.value.curlGoalKg} кг` : '';
+  const bench = goalStatus.value.benchGoalKg
+    ? `жим ${goalStatus.value.benchGoalKg} кг`
+    : 'жим —';
+  const curl = goalStatus.value.curlGoalKg
+    ? `біцепс ${goalStatus.value.curlGoalKg} кг`
+    : '';
   return `Цілі (${name}): ${[bench, curl].filter(Boolean).join(' • ')} — проходка #${totalProgramsCount.value}`;
 });
 
@@ -139,9 +191,9 @@ onMounted(() => {
   try {
     const saved = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) ?? 'null');
     if (
-      saved?.sessionId === currentProgram.value.id
-      && saved.athletes?.athlete_1
-      && saved.athletes?.athlete_2
+      saved?.sessionId === currentProgram.value.id &&
+      saved.athletes?.athlete_1 &&
+      saved.athletes?.athlete_2
     ) {
       actualSetsByAthlete.value = saved.athletes;
       if (saved.completed?.athlete_1 && saved.completed?.athlete_2) {
@@ -157,13 +209,20 @@ onUnmounted(() => {
   window.removeEventListener('popstate', handlePopState);
 });
 
-watch([actualSetsByAthlete, completedExercisesByAthlete], ([setsValue, completedValue]) => {
-  localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
-    sessionId: currentProgram.value.id,
-    athletes: setsValue,
-    completed: completedValue,
-  }));
-}, { deep: true });
+watch(
+  [actualSetsByAthlete, completedExercisesByAthlete],
+  ([setsValue, completedValue]) => {
+    localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        sessionId: currentProgram.value.id,
+        athletes: setsValue,
+        completed: completedValue,
+      }),
+    );
+  },
+  { deep: true },
+);
 
 const formattedNextProgramNumber = computed(() => {
   return String(nextProgram.value.sequenceNumber).padStart(2, '0');
@@ -180,12 +239,15 @@ function closeFinishDayModal() {
 function handleConfirmFinishDay() {
   isConfirmModalOpen.value = false;
   const adjustmentNotes = recordActualExerciseLogs();
-  finishWorkout(adjustmentNotes.length > 0 ? adjustmentNotes.join(' · ') : undefined);
+  finishWorkout(
+    adjustmentNotes.length > 0 ? adjustmentNotes.join(' · ') : undefined,
+  );
 }
 
 function toggleExerciseDone(exerciseId: string) {
   markWorkoutStarted();
-  const athleteCompleted = completedExercisesByAthlete.value[selectedAthlete.value];
+  const athleteCompleted =
+    completedExercisesByAthlete.value[selectedAthlete.value];
   completedExercisesByAthlete.value = {
     ...completedExercisesByAthlete.value,
     [selectedAthlete.value]: {
@@ -195,7 +257,11 @@ function toggleExerciseDone(exerciseId: string) {
   };
 }
 
-function setActualSet(exerciseId: string, setIndex: number, set: ActualSetInput) {
+function setActualSet(
+  exerciseId: string,
+  setIndex: number,
+  set: ActualSetInput,
+) {
   markWorkoutStarted();
   const athleteMap = actualSetsByAthlete.value[selectedAthlete.value];
   const exerciseSets = [...(athleteMap[exerciseId] ?? [])];
@@ -211,70 +277,107 @@ function setActualSet(exerciseId: string, setIndex: number, set: ActualSetInput)
 
 function recordActualExerciseLogs(): string[] {
   const adjustmentNotes: string[] = [];
-  const athleteLabels: Record<AthleteId, string> = { athlete_1: 'Василь', athlete_2: 'Роман' };
+  const athleteLabels: Record<AthleteId, string> = {
+    athlete_1: 'Василь',
+    athlete_2: 'Роман',
+  };
   const hasTargetExercises = currentProgram.value.exercises.some(
-    (exercise) => exercise.id === 'bench_press_paused' || exercise.id === 'strict_barbell_curl',
+    (exercise) =>
+      exercise.id === 'bench_press_paused' ||
+      exercise.id === 'strict_barbell_curl',
   );
   for (const athleteId of ['athlete_1', 'athlete_2'] as AthleteId[]) {
     const athleteActuals = actualSetsByAthlete.value[athleteId];
     let hasAnyActualSet = false;
     for (const exercise of currentProgram.value.exercises) {
-      if (exercise.id !== 'bench_press_paused' && exercise.id !== 'strict_barbell_curl') continue;
-      const prescription = currentProgram.value.exercisePrescriptions[exercise.id];
+      if (
+        exercise.id !== 'bench_press_paused' &&
+        exercise.id !== 'strict_barbell_curl'
+      )
+        continue;
+      const prescription =
+        currentProgram.value.exercisePrescriptions[exercise.id];
       const finalPlannedSets = (prescription?.sets ?? []).map((set) => ({
         weightKg: set.athleteLoads?.[athleteId] ?? set.sharedLoadKg,
-        reps: Number(String(set.athleteReps?.[athleteId] ?? set.reps).match(/\d+/)?.[0] ?? 0),
+        reps: Number(
+          String(set.athleteReps?.[athleteId] ?? set.reps).match(/\d+/)?.[0] ??
+            0,
+        ),
       }));
-      const resolvedSets: ActualSetInput[] = finalPlannedSets.map((planned, index) => {
-        const edited = athleteActuals[exercise.id]?.[index];
-        if (edited) return edited;
-        return {
-          weightKg: planned.weightKg ?? 0,
-          reps: planned.reps,
-        };
-      });
-      const actualSets = resolvedSets.filter((set) =>
-        Number.isFinite(set.weightKg)
-        && set.weightKg > 0
-        && Number.isFinite(set.reps)
-        && set.reps > 0,
+      const resolvedSets: ActualSetInput[] = finalPlannedSets.map(
+        (planned, index) => {
+          const edited = athleteActuals[exercise.id]?.[index];
+          if (edited) return edited;
+          return {
+            weightKg: planned.weightKg ?? 0,
+            reps: planned.reps,
+          };
+        },
+      );
+      const actualSets = resolvedSets.filter(
+        (set) =>
+          Number.isFinite(set.weightKg) &&
+          set.weightKg > 0 &&
+          Number.isFinite(set.reps) &&
+          set.reps > 0,
       );
       if (actualSets.length === 0) continue;
       hasAnyActualSet = true;
-      const currentWeightKg = finalPlannedSets.find((set) => set.weightKg !== undefined)?.weightKg ?? 0;
-      const phaseProtected = [4, 8, 12, 16, 17, 18, 19, 20].includes(currentProgram.value.weekNumber);
+      const currentWeightKg =
+        finalPlannedSets.find((set) => set.weightKg !== undefined)?.weightKg ??
+        0;
+      const phaseProtected = [4, 8, 12, 16, 17, 18, 19, 20].includes(
+        currentProgram.value.weekNumber,
+      );
       if (prescription?.isControlTest) {
-        recordExerciseLog({
+        recordExerciseLog(
+          {
+            athleteId,
+            exerciseId: exercise.id,
+            sessionId: currentProgram.value.id,
+            sequenceNumber: currentProgram.value.sequenceNumber,
+            sessionType: getPreparationSessionType(
+              currentProgram.value.workoutType,
+            ),
+            phase: `week_${currentProgram.value.weekNumber}`,
+            trainingWeek: currentProgram.value.weekNumber,
+            plannedSets: finalPlannedSets,
+            actualSets,
+            status: 'NEEDS_REVIEW',
+            isControlTest: true,
+            correctionText:
+              currentProgram.value.workoutType === 'competition'
+                ? 'Результат проходки зафіксовано.'
+                : 'Контрольна точка з трьох чистих повторень; не використовується для автоматичної зміни робочої ваги або TM.',
+            createdAt: new Date().toISOString(),
+          },
           athleteId,
-          exerciseId: exercise.id,
-          sessionId: currentProgram.value.id,
-          sequenceNumber: currentProgram.value.sequenceNumber,
-          sessionType: getPreparationSessionType(currentProgram.value.workoutType),
-          phase: `week_${currentProgram.value.weekNumber}`,
-          trainingWeek: currentProgram.value.weekNumber,
-          plannedSets: finalPlannedSets,
-          actualSets,
-          status: 'NEEDS_REVIEW',
-          isControlTest: true,
-          correctionText: currentProgram.value.workoutType === 'competition'
-            ? 'Результат проходки зафіксовано.'
-            : 'Контрольна точка з трьох чистих повторень; не використовується для автоматичної зміни робочої ваги або TM.',
-          createdAt: new Date().toISOString(),
-        }, athleteId);
+        );
         if (currentProgram.value.workoutType === 'competition') {
-          const tmField = exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
+          const tmField =
+            exercise.id === 'strict_barbell_curl'
+              ? 'strictCurlKg'
+              : 'benchPressKg';
           const bestWeight = Math.max(...actualSets.map((s) => s.weightKg));
           const currentTmKg = getTrainingMaximum(athleteId, tmField);
           if (bestWeight > currentTmKg) {
             setTrainingMaximum(athleteId, tmField, bestWeight);
             const exLabel = tmField === 'strictCurlKg' ? 'біцепс' : 'жим';
-            adjustmentNotes.push(`${athleteLabels[athleteId]} (новий TM ${exLabel}: ${bestWeight} кг)`);
+            adjustmentNotes.push(
+              `${athleteLabels[athleteId]} (новий TM ${exLabel}: ${bestWeight} кг)`,
+            );
           }
         }
         continue;
       }
-      const sessionType = getPreparationSessionType(currentProgram.value.workoutType);
-      const priorFailures = getConsecutiveFailures(athleteId, exercise.id, sessionType);
+      const sessionType = getPreparationSessionType(
+        currentProgram.value.workoutType,
+      );
+      const priorFailures = getConsecutiveFailures(
+        athleteId,
+        exercise.id,
+        sessionType,
+      );
       const evaluation = evaluateExerciseLoad({
         athleteId,
         exerciseId: exercise.id,
@@ -282,7 +385,11 @@ function recordActualExerciseLogs(): string[] {
         plannedSets: finalPlannedSets,
         actualSets,
         currentWeightKg,
-        consecutiveSuccesses: getConsecutiveSuccesses(athleteId, exercise.id, sessionType),
+        consecutiveSuccesses: getConsecutiveSuccesses(
+          athleteId,
+          exercise.id,
+          sessionType,
+        ),
         consecutiveFailures: priorFailures,
         phaseProtected,
       });
@@ -298,13 +405,19 @@ function recordActualExerciseLogs(): string[] {
         actualSets,
         status: evaluation.status,
         correctionText: evaluation.correctionText,
-        ...(evaluation.nextWeightKg !== undefined ? { nextWeightKg: evaluation.nextWeightKg } : {}),
+        ...(evaluation.nextWeightKg !== undefined
+          ? { nextWeightKg: evaluation.nextWeightKg }
+          : {}),
         createdAt: new Date().toISOString(),
       };
       recordExerciseLog(log, athleteId);
-      const tmField = exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
+      const tmField =
+        exercise.id === 'strict_barbell_curl' ? 'strictCurlKg' : 'benchPressKg';
       const currentTmKg = getTrainingMaximum(athleteId, tmField);
-      const greensAfterThis = getConsecutiveGreensForExercise(athleteId, exercise.id);
+      const greensAfterThis = getConsecutiveGreensForExercise(
+        athleteId,
+        exercise.id,
+      );
       const tmAdj = calculateTmAdjustment({
         exerciseId: exercise.id,
         currentTmKg,
@@ -317,7 +430,9 @@ function recordActualExerciseLogs(): string[] {
       if (tmAdj.deltaKg !== 0) {
         setTrainingMaximum(athleteId, tmField, tmAdj.newTmKg);
         const exLabel = tmField === 'strictCurlKg' ? 'біцепс' : 'жим';
-        adjustmentNotes.push(`${athleteLabels[athleteId]} (${exLabel} TM: ${currentTmKg} → ${tmAdj.newTmKg} кг)`);
+        adjustmentNotes.push(
+          `${athleteLabels[athleteId]} (${exLabel} TM: ${currentTmKg} → ${tmAdj.newTmKg} кг)`,
+        );
       }
     }
     if (hasTargetExercises) {
@@ -349,42 +464,57 @@ function handleGoToPreviousWorkout() {
   localStorage.removeItem(DRAFT_STORAGE_KEY);
   goToPreviousWorkout();
 }
-
 </script>
 
 <template>
   <LoginView v-if="!currentAccount" />
   <KovalWorkspace v-else-if="currentAccount === 'koval'" />
-  <ScheduleView
-    v-else-if="currentPage === 'schedule'"
-    :athlete-label="selectedAthlete === 'athlete_1' ? 'Василь' : 'Роман'"
-    :macrocycle="macrocycle"
-    :current-sequence-number="currentProgram.sequenceNumber"
-    :total-sessions="totalProgramsCount"
-    :goal-summary-text="adminGoalSummaryText"
-    :days="adminScheduleDays"
-    :show-athlete-switch="true"
-    :selected-athlete-id="selectedAthlete"
-    @select-athlete="(id) => selectedAthlete = id"
-    @back="navigate('workout')"
-  />
-  <ProgressView v-else-if="currentPage === 'progress'" @back="navigate('workout')" />
+  <YuliaWorkspace v-else-if="currentAccount === 'yulia'" />
   <div v-else class="daily-app-shell">
     <AppHeader :today-date-info="todayDateInfo" />
+    <TopNavBar
+      :active-tab="currentPage"
+      @select="
+        (tab) => {
+          if (tab !== 'profile') navigate(tab);
+        }
+      "
+    />
+
+    <ScheduleView
+      v-if="currentPage === 'schedule'"
+      :athlete-label="selectedAthlete === 'athlete_1' ? 'Василь' : 'Роман'"
+      :macrocycle="macrocycle"
+      :current-sequence-number="currentProgram.sequenceNumber"
+      :total-sessions="totalProgramsCount"
+      :goal-summary-text="adminGoalSummaryText"
+      :days="adminScheduleDays"
+      :show-athlete-switch="true"
+      :selected-athlete-id="selectedAthlete"
+      @select-athlete="(id) => (selectedAthlete = id)"
+      @back="navigate('workout')"
+    />
+    <ProgressView
+      v-else-if="currentPage === 'progress'"
+      @back="navigate('workout')"
+    />
 
     <!-- Main Scrollable Workout Stage -->
-    <main class="daily-content-stage">
+    <main v-else class="daily-content-stage">
       <!-- PWA Install Banner -->
       <PwaInstallBanner />
 
       <!-- Smooth transition between workout programs -->
       <transition name="fade" mode="out-in">
-        <div :key="currentProgram.id" class="program-view-wrapper" :class="{ 'is-swapping': isTransitioning }">
-          <section class="program-controls" aria-label="Контекст тренувальної програми">
-            <p class="sequence-context">
-              Цикл {{ macrocycle }} • Тренування {{ String(currentProgram.sequenceNumber).padStart(2, '0') }}
-              <span>Тиждень {{ currentProgram.weekNumber }}</span>
-            </p>
+        <div
+          :key="currentProgram.id"
+          class="program-view-wrapper"
+          :class="{ 'is-swapping': isTransitioning }"
+        >
+          <section
+            class="program-controls"
+            aria-label="Контекст тренувальної програми"
+          >
             <div class="athlete-profiles" aria-label="Учасники програми">
               <button
                 type="button"
@@ -400,27 +530,40 @@ function handleGoToPreviousWorkout() {
               >
                 Роман
               </button>
-              <button type="button" class="progress-link" @click="navigate('schedule')">
-                ПЛАН ДНІВ
-              </button>
-              <button type="button" class="progress-link" @click="navigate('progress')">
-                ПРОГРЕС
-              </button>
             </div>
-            <p class="athlete-load-hint">Показано та зберігається фактичне виконання для вибраного спортсмена.</p>
-            <p v-if="goalStatus.benchGoalKg !== null || goalStatus.curlGoalKg !== null" class="goals-strip">
-              <span v-if="goalStatus.benchGoalKg !== null" :class="{ achieved: goalStatus.benchAchieved }">
-                {{ goalStatus.benchAchieved ? '✓' : '○' }} Жим: {{ goalStatus.benchBestActualKg ?? '—' }} / {{ goalStatus.benchGoalKg }} кг
+            <p
+              v-if="
+                goalStatus.benchGoalKg !== null ||
+                goalStatus.curlGoalKg !== null
+              "
+              class="goals-strip"
+            >
+              <strong class="goals-label">ЦІЛІ:</strong>
+              <span
+                v-if="goalStatus.benchGoalKg !== null"
+                :class="{ achieved: goalStatus.benchAchieved }"
+              >
+                {{ goalStatus.benchAchieved ? '✓' : '○' }} Жим:
+                {{ goalStatus.benchBestActualKg ?? '—' }} /
+                {{ goalStatus.benchGoalKg }} кг
               </span>
-              <span v-if="goalStatus.curlGoalKg !== null" :class="{ achieved: goalStatus.curlAchieved }">
-                {{ goalStatus.curlAchieved ? '✓' : '○' }} Біцепс: {{ goalStatus.curlBestActualKg ?? '—' }} / {{ goalStatus.curlGoalKg }} кг
+              <span
+                v-if="goalStatus.curlGoalKg !== null"
+                :class="{ achieved: goalStatus.curlAchieved }"
+              >
+                {{ goalStatus.curlAchieved ? '✓' : '○' }} Біцепс:
+                {{ goalStatus.curlBestActualKg ?? '—' }} /
+                {{ goalStatus.curlGoalKg }} кг
               </span>
             </p>
             <p v-if="goalStatus.allAchieved" class="goals-achieved-banner">
-              Вітаємо! Обидві фактичні цілі виконано. Можете продовжувати цикл або підвищити ціль у розділі «ПРОГРЕС».
+              Вітаємо! Обидві фактичні цілі виконано. Можете продовжувати цикл
+              або підвищити ціль у розділі «ПРОГРЕС».
             </p>
           </section>
-          <p v-if="restRecommendation" class="rest-recommendation">{{ restRecommendation }}</p>
+          <p v-if="restRecommendation" class="rest-recommendation">
+            {{ restRecommendation }}
+          </p>
 
           <!-- 2. Master Workout Editorial Hero Card -->
           <WorkoutHero
@@ -439,7 +582,9 @@ function handleGoToPreviousWorkout() {
             </div>
 
             <p class="section-user-hint">
-              Фактичні вагу й повторення записуйте лише для жиму з паузою та суворого підйому на біцепс; для допоміжних вправ показано тільки план.
+              Фактичні вагу й повторення записуйте лише для жиму з паузою та
+              суворого підйому на біцепс; для допоміжних вправ показано тільки
+              план.
             </p>
 
             <!-- Expandable exercise cards -->
@@ -449,28 +594,40 @@ function handleGoToPreviousWorkout() {
                 :key="exercise.id"
                 :exercise="exercise"
                 :order-index="idx + 1"
-                :prescription="currentProgram.exercisePrescriptions[exercise.id]"
+                :prescription="
+                  currentProgram.exercisePrescriptions[exercise.id]
+                "
                 :selected-athlete-id="selectedAthlete"
                 :actual-sets="currentActualSets[exercise.id]"
                 :is-completed="Boolean(currentCompletedExercises[exercise.id])"
                 @toggle-completed="toggleExerciseDone(exercise.id)"
-                @update-set="(setIndex, set) => setActualSet(exercise.id, setIndex, set)"
+                @update-set="
+                  (setIndex, set) => setActualSet(exercise.id, setIndex, set)
+                "
               />
             </div>
-            <p v-if="currentProgram.exercises.length === 0" class="program-empty-notice">
-              Змагальний день: звичайний тренувальний комплекс не виконується. Розминку та спроби визначають регламент і фактичні результати.
+            <p
+              v-if="currentProgram.exercises.length === 0"
+              class="program-empty-notice"
+            >
+              Змагальний день: звичайний тренувальний комплекс не виконується.
+              Розминку та спроби визначають регламент і фактичні результати.
             </p>
           </section>
 
           <FinishDayButton
             :is-updating="isTransitioning"
             :notification-message="notificationMessage"
-            :button-label="currentProgram.workoutType === 'competition'
-              ? `ЗАВЕРШИТИ ЦИКЛ ${macrocycle} → ЦИКЛ ${macrocycle + 1}`
-              : `ЗАВЕРШИТИ ТРЕНУВАННЯ ${currentProgram.sequenceNumber}`"
-            :hint="currentProgram.workoutType === 'competition'
-              ? 'Після проходки відкриється наступний цикл від вашого актуального TM.'
-              : 'Заповніть фактичні підходи цільових вправ або завершіть сесію без записів.'"
+            :button-label="
+              currentProgram.workoutType === 'competition'
+                ? `ЗАВЕРШИТИ ЦИКЛ ${macrocycle} → ЦИКЛ ${macrocycle + 1}`
+                : `ЗАВЕРШИТИ ТРЕНУВАННЯ ${currentProgram.sequenceNumber}`
+            "
+            :hint="
+              currentProgram.workoutType === 'competition'
+                ? 'Після проходки відкриється наступний цикл від вашого актуального TM.'
+                : 'Заповніть фактичні підходи цільових вправ або завершіть сесію без записів.'
+            "
             :can-skip="currentProgram.isOptional"
             skip-label="ПРОПУСТИТИ ТРЕНУВАННЯ"
             :can-go-back="canGoBack"
@@ -486,7 +643,10 @@ function handleGoToPreviousWorkout() {
         <div class="footer-plate">
           <span class="footer-brand">IRONLOG DAILY</span>
           <span class="footer-dot">•</span>
-          <span class="footer-note">Безперервна підготовка до досягнення цілей • автоматичний перерахунок TM</span>
+          <span class="footer-note"
+            >Безперервна підготовка до досягнення цілей • автоматичний
+            перерахунок TM</span
+          >
         </div>
       </footer>
     </main>
@@ -531,8 +691,8 @@ function handleGoToPreviousWorkout() {
 }
 
 .goals-strip span.achieved {
-  background: #DCFCE7;
-  border-color: #4ADE80;
+  background: #dcfce7;
+  border-color: #4ade80;
   color: #166534;
 }
 
@@ -540,8 +700,8 @@ function handleGoToPreviousWorkout() {
   margin: 6px 0 0;
   padding: 6px 10px;
   border-radius: 10px;
-  background: #DCFCE7;
-  border: 1px solid #4ADE80;
+  background: #dcfce7;
+  border: 1px solid #4ade80;
   color: #166534;
   font-size: 0.74rem;
   font-weight: 700;
@@ -556,7 +716,9 @@ function handleGoToPreviousWorkout() {
 }
 
 .program-view-wrapper {
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
 }
 
 .program-view-wrapper.is-swapping {
@@ -738,5 +900,4 @@ function handleGoToPreviousWorkout() {
     padding-right: 12px;
   }
 }
-
 </style>
