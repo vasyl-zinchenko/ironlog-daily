@@ -4,7 +4,6 @@ import {
   Calendar,
   Cloud,
   CloudOff,
-  Dumbbell,
   LogOut,
   Moon,
   RefreshCw,
@@ -71,7 +70,7 @@ onUnmounted(() => {
       <!-- Brand Logo -->
       <div class="brand-badge">
         <div class="brand-icon-pod">
-          <Dumbbell :size="16" class="brand-dumbbell" />
+          <img src="/icon-192.png" alt="IronLog" class="brand-logo-img" />
         </div>
         <span class="brand-name">IRONLOG</span>
         <span class="brand-slash">//</span>
@@ -174,18 +173,23 @@ onUnmounted(() => {
 }
 
 .brand-icon-pod {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   background: #e0f2fe;
   border: 1px solid #bae6fd;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  padding: 0;
 }
 
-.brand-dumbbell {
-  color: #0284c7;
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-name {

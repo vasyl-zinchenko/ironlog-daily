@@ -25,7 +25,7 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'IRONLOG DAILY — Щоденні програми тренувань',
         short_name: 'IronLog Daily',
